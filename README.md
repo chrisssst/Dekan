@@ -31,7 +31,7 @@ cargo xtask package
 cargo xtask installer --prebuilt
 ```
 
-The installer is produced at `dist/installer/Dekan-Setup-2.4-x64.exe`.
+The installer is produced at `dist/installer/Dekan-Setup-2.5-x64.exe`.
 Set `ISCC` to the compiler path when Inno Setup is installed elsewhere.
 The native bridge is supplied under `vendor/native` and verified by SHA-256
 during packaging. No private repository is needed for that bundle.
