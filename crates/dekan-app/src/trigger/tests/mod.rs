@@ -277,6 +277,7 @@ fn with_party(mut state: dekan_core::state::AppState) -> dekan_core::state::AppS
     state.party_peers = vec![dekan_core::party::PartyPeer {
         member_id: 9,
         puuid: "friend".into(),
+        display_name: String::new(),
         champion_id: 103,
         skin_id: 103_015,
         chroma_id: None,
@@ -378,6 +379,7 @@ fn test_a_teammate_pick_change_keeps_the_armed_patcher_until_its_replacement() {
 }
 
 mod extract;
+mod extreme_matrix;
 mod files;
 mod lobby;
 

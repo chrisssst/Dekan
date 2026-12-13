@@ -8,3 +8,4 @@ pub use launch::elevation;
 pub use launch::process;
 
 pub mod authenticode;
+pub mod watch;

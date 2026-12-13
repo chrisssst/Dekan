@@ -95,6 +95,7 @@ pub fn build_classic_catalog(
         mods: ModsPanel::default(),
         notice: None,
         party: Default::default(),
+        explore: Default::default(),
     };
     (catalog, dropped)
 }

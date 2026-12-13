@@ -112,10 +112,13 @@ async fn revalidate(github: &Github, state_dir: &Path, saved: Grant, now: u64) -
 
 pub async fn enforce_star_gate(state_dir: &Path) -> anyhow::Result<bool> {
     let Some(client_id) = github::CLIENT_ID.filter(|id| !id.trim().is_empty()) else {
-        info!(
-            "This build has no DEKAN_GITHUB_CLIENT_ID; StarGate is off and Dekan starts normally"
+        warn!("This build has no DEKAN_GITHUB_CLIENT_ID; StarGate refuses to start Dekan");
+        let text = i18n::text();
+        dekan_platform::shell::message_box_warning(
+            text.star_gate_title,
+            text.star_gate_unconfigured,
         );
-        return Ok(true);
+        return Ok(false);
     };
     let github = Github::new(client_id)?;
     let start = match grant::load(state_dir) {
@@ -129,7 +132,9 @@ pub async fn enforce_star_gate(state_dir: &Path) -> anyhow::Result<bool> {
 }
 
 async fn star_lost(state_dir: &Path) -> Option<String> {
-    let client_id = github::CLIENT_ID.filter(|id| !id.trim().is_empty())?;
+    let Some(client_id) = github::CLIENT_ID.filter(|id| !id.trim().is_empty()) else {
+        return Some(String::new());
+    };
     let Some(saved) = grant::load(state_dir) else {
         warn!("StarGate verification disappeared while Dekan was running");
         return Some(String::new());

@@ -1,0 +1,41 @@
+{
+  "baseline": "Dekan 2.3",
+  "upstream": "Bullet 1.19",
+  "version": "2.4",
+  "binary_assets": {
+    "assets/dekan-banner.png": "d9198cbfd2dcd839f6e1ddc1f3fcb65c434e9ccdfc3aaa5e6e4e1bd2eb7e4484",
+    "assets/dekan.ico": "0c1bacc20d7936e2c046616e3675f777a85d36a44cfdb6052617195c86f08f80",
+    "assets/dekan.png": "950b280afabb3394cc75eb1595fb75c28278488f803503b28a15d9f406d5b229",
+    "assets/urgot-ingame.png": "7112ddde762e157db63414be5bd8b8e7f30cf6b3fc0574b9f93168f8443e72e4",
+    "assets/urgot-select.png": "c5a35de766f28e7bf1c233ed111f4abdd32aa7ff729e72d1f6cb46fa34b14830",
+    "crates/dekan-platform/ui/assets/logo-30.png": "649952a36d70655f6bbdb879e5004c5395f1a14d2ef0077c697acf6bbceb387f",
+    "crates/dekan-platform/ui/assets/logo-40.png": "649952a36d70655f6bbdb879e5004c5395f1a14d2ef0077c697acf6bbceb387f",
+    "crates/dekan-platform/ui/assets/logo-56.png": "649952a36d70655f6bbdb879e5004c5395f1a14d2ef0077c697acf6bbceb387f",
+    "crates/dekan-platform/ui/assets/logo.png": "649952a36d70655f6bbdb879e5004c5395f1a14d2ef0077c697acf6bbceb387f",
+    "crates/dekan-app/assets/dekan.ico": "0c1bacc20d7936e2c046616e3675f777a85d36a44cfdb6052617195c86f08f80",
+    "vendor/native/dekan_bridge.dll": "d396b6e582b9c1f5b6441f0de3c491c4fb26f513908f53fca9d56d4935784893",
+    "vendor/native/dekan_launcher.exe": "ba1a94fb38e8884e9248579ba38ffb47e64c0739e496694aa6821e2314cef307"
+  },
+  "source_identity": {
+    ".github/workflows/release.yml": "9f1395f739febe032cdc4f9ab4271adf601f2c57d2397b69591d06881c208b4f",
+    ".github/workflows/promote.yml": "ea3c16d488ed369d580a0165701753bc679c66d5130a13f82d6dd9e3a54b2c7d",
+    ".github/workflows/star-notify.yml": "04fc21a05fe9b3c19ea7a6cbb0768e3e791a7ab168b918d2110fe6751cb8f222"
+  },
+  "preserved_constants": {
+    "crates/dekan-app/src/game/discord_presence.rs": [
+      "const APPLICATION_ID: &str = \"1560203618194292858\";",
+      "const DEKAN_LOGO: &str = \"dekan-logo-512\";",
+      "const DOWNLOAD_URL: &str = \"https://github.com/chrisssst/Dekan/releases/latest\";",
+      "const DISCORD_URL: &str = \"https://discord.gg/dekan\";"
+    ],
+    "crates/dekan-app/src/boot/startup/star_gate/github.rs": [
+      "const DEFAULT_CLIENT_ID: &str = \"Ov23liUlSxiglkxMrJLA\";"
+    ],
+    "crates/dekan-party/src/transport/config.rs": [
+      "pub const DEFAULT_RELAY_URL: &str = \"wss://dekan-party-relay.heeazk.workers.dev\";"
+    ]
+  },
+  "installer_app_id": "{{D387A5B1-8C56-4D2A-94B8-975DE11C6B45}",
+  "update_public_key_sha256": "93e6c74f4ce76db3318ce0ae43883f08bab90f169960cecedfa5109c319e325f",
+  "native_bundle_origin": "Updated Bullet Windows x64 bridge and launcher supplied by the maintainer on 2026-12-13"
+}

@@ -4,9 +4,16 @@ use thiserror::Error;
 pub enum InjectError {
     #[error("the native engine file {path} is not trusted: {reason}")]
     UntrustedInjector { path: String, reason: String },
+    #[error("no injection provider is available: {diagnostics}")]
+    ProviderUnavailable { diagnostics: String },
+    #[error("the patcher DLL refused this host ({code})")]
+    HostRefused { code: String },
+    #[error(
+        "the standalone patcher DLL expired (limit 0x{dll_limit:08x} < game build 0x{game_timestamp:08x})"
+    )]
+    DllEolExpired { dll_limit: u32, game_timestamp: u32 },
     #[error("overlay build failed: {0}")]
     Overlay(String),
-
     #[error("cancelled")]
     Cancelled,
     #[error("the game was already loading for {age_ms}ms; it is not hooked mid-load")]

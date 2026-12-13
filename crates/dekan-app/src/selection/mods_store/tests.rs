@@ -165,6 +165,7 @@ fn test_import_archive_wrong_extension() {
     assert_eq!(err, ImportRefusal::UnsupportedExtension);
     for language in [
         dekan_platform::i18n::Language::Turkish,
+        dekan_platform::i18n::Language::Turkish,
         dekan_platform::i18n::Language::English,
     ] {
         assert!(err.describe(language.text()).contains(".fantome"));

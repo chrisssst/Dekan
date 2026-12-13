@@ -40,6 +40,8 @@ async fn run() -> Result<()> {
     let state_dir_path = state_dir_resolved
         .as_ref()
         .map_or_else(|_| std::env::temp_dir().join("Dekan_state"), Clone::clone);
+    dekan_platform::i18n::init_language_store(&state_dir_path);
+    dekan_platform::paths::init_game_dir_choice(&state_dir_path);
 
     let mut lock_failure = None;
     let instance_guard = match dekan_platform::single_instance::SingleInstanceGuard::acquire(
@@ -87,6 +89,9 @@ async fn run() -> Result<()> {
         warn!(error = %e, "Single-instance lock unavailable; a second launch will not be blocked");
     }
 
+    if !elevated && boot::relaunch_for_sealed_client(&args)? {
+        return Ok(());
+    }
     let mut paths = trigger::ResolvedPaths::discover();
 
     if !boot::star_gate::enforce_star_gate(&state_dir_path).await? {
@@ -102,17 +107,16 @@ async fn run() -> Result<()> {
 
     let shutdown_token = CancellationToken::new();
     let mut supervisor = dekan_core::supervisor::Supervisor::new(shutdown_token.clone());
-
-    let discord_state = state_rx.clone();
-    supervisor.spawn("discord-presence", move |child_token| {
-        dekan_app::discord_presence::run(discord_state, child_token)
-    });
-
     let pending_update = dekan_app::self_update::PendingUpdate::default();
 
     boot::reports::remove_retired_files(&state_dir_path);
 
     let lcu = dekan_lcu::observer::LcuObserver::new(state_tx.clone(), None);
+    let discord_state = state_rx.clone();
+    supervisor.spawn("discord-presence", move |child_token| {
+        dekan_app::discord_presence::run(discord_state, child_token)
+    });
+
     supervisor.spawn_essential("lcu-observer", move |t| async move {
         lcu.run(t).await;
     });
@@ -180,7 +184,6 @@ async fn run() -> Result<()> {
             e
         })
         .ok();
-    dekan_platform::preferences::IN_CLIENT_UI.load();
     let injection = dekan_platform::preferences::INJECTION.load();
     info!(enabled = injection, "Skin injection setting loaded");
     let random_skin = dekan_platform::preferences::RANDOM_SKIN.load();
@@ -193,6 +196,15 @@ async fn run() -> Result<()> {
         enabled = light_loading,
         "Light match loading setting loaded"
     );
+    let in_client_ui = dekan_platform::preferences::IN_CLIENT_UI.load();
+    info!(
+        enabled = in_client_ui,
+        "In-client skin selection setting loaded"
+    );
+    let reduce_motion = dekan_platform::preferences::load_reduce_motion();
+    info!(enabled = reduce_motion, "Reduced motion setting loaded");
+    let notifications = dekan_platform::preferences::NOTIFICATIONS.load();
+    info!(enabled = notifications, "Notifications setting loaded");
 
     let update_notice = dekan_app::update_check::UpdateNotice::default();
     let live_game = dekan_app::live_game::LiveGame::default();
@@ -230,6 +242,7 @@ async fn run() -> Result<()> {
             }));
         }
         let repair_state = dekan_app::control_panel::RepairState::default();
+        let ltk_update_notice = dekan_app::ltk_update::LtkUpdateNotice::default();
         let links = boot::panel::panel_links_for(
             &tray_controller,
             state_rx.clone(),
@@ -238,6 +251,7 @@ async fn run() -> Result<()> {
             elevated,
             boot::panel::ReleaseNotices {
                 dekan: update_notice.clone(),
+                ltk: ltk_update_notice.clone(),
                 custom_mods: custom_mods_notice.clone(),
                 repair: repair_state.clone(),
             },
@@ -287,17 +301,15 @@ async fn run() -> Result<()> {
         if dekan_app::update_check::is_enabled(
             std::env::var(dekan_core::env::UPDATE_CHECK).ok().as_deref(),
         ) {
-            boot::tasks::spawn_update_check(
-                &mut supervisor,
-                boot::update::UpdateOffer {
-                    tray: tray_controller.clone(),
-                    state_dir: state_dir_path.clone(),
-                    state_rx: state_rx.clone(),
-                    pending: pending_update.clone(),
-                    shutdown: shutdown_token.clone(),
-                },
-                &update_notice,
-            );
+            let update_offer = boot::update::UpdateOffer {
+                tray: tray_controller.clone(),
+                state_dir: state_dir_path.clone(),
+                state_rx: state_rx.clone(),
+                pending: pending_update.clone(),
+                shutdown: shutdown_token.clone(),
+            };
+            boot::tasks::spawn_update_check(&mut supervisor, update_offer.clone(), &update_notice);
+            boot::tasks::spawn_ltk_update_check(&mut supervisor, update_offer, &ltk_update_notice);
         } else {
             info!("Update check turned off (DEKAN_UPDATE_CHECK)");
         }
@@ -369,6 +381,7 @@ async fn run() -> Result<()> {
 
     info!("Shutting down supervised tasks");
     supervisor.shutdown().await;
+    dekan_inject::ltf::shutdown_bridge().await;
     let dropped = logging.dropped.dropped_lines();
     if dropped > 0 {
         warn!(

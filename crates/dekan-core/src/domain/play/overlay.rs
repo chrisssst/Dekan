@@ -8,37 +8,97 @@ use crate::selection::{ChampionId, ChromaId, SkinId};
 pub struct InClientPartyView {
     pub joinable_friends: usize,
     pub connected_members: usize,
+    #[serde(default)]
+    pub members: Vec<String>,
     pub local_identity: Option<IdentityLoadout>,
     pub peer_identities: Vec<(String, IdentityLoadout)>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExploreMod {
+    pub slug: String,
+    pub name: String,
+    pub author: String,
+    pub category: String,
+    pub thumbnail: Option<String>,
+    pub downloads: u64,
+    pub champion_id: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExploreView {
+    pub query: String,
+    pub page: u32,
+    pub total: u64,
+    pub category: Option<String>,
+    pub sort: String,
+    pub champion_id: Option<u32>,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub watch_status: Option<String>,
+    pub items: Vec<ExploreMod>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OverlayCommand {
-    Select { id: u32 },
+    Select {
+        id: u32,
+    },
 
     Clear,
 
     Random,
 
-    SetMods { selection: ModSelectionView },
+    SetMods {
+        selection: ModSelectionView,
+    },
 
-    SetIdentity { loadout: Option<IdentityLoadout> },
+    SetIdentity {
+        loadout: Option<IdentityLoadout>,
+    },
 
     JoinLobbyParty,
 
-    OpenModsFolder,
+    OpenModsFolder {
+        category: Option<crate::mods::ModCategory>,
+    },
 
     OpenPanel,
 
-    ImportMod { category: crate::mods::ModCategory },
+    ImportMod {
+        category: crate::mods::ModCategory,
+    },
 
-    ChromaPreview { id: u32 },
+    SearchExplore {
+        query: String,
+        page: u32,
+        category: Option<String>,
+        sort: Option<String>,
+        champion_id: Option<u32>,
+    },
 
-    FocusChampion { id: u32 },
+    WatchModDownload {
+        url: String,
+        category: crate::mods::ModCategory,
+        champion_id: Option<u32>,
+        label: String,
+    },
+
+    ImportCelestial,
+
+    ChromaPreview {
+        id: u32,
+    },
+
+    FocusChampion {
+        id: u32,
+    },
 
     TogglePreset,
 
-    SetProfile { name: String },
+    SetProfile {
+        name: String,
+    },
 
     NewProfile,
 
@@ -135,6 +195,8 @@ pub struct Catalog {
     pub lobby: Vec<LobbyChampion>,
 
     pub party: InClientPartyView,
+
+    pub explore: ExploreView,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

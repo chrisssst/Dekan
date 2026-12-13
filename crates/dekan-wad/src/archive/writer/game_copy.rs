@@ -95,7 +95,7 @@ pub fn ensure_game_copy(
 }
 
 impl WadWriter {
-    fn payload_bytes(&self, entry: &WriterEntry) -> Result<Vec<u8>, WadError> {
+    pub fn entry_bytes(&self, entry: &WriterEntry) -> Result<Vec<u8>, WadError> {
         match &entry.payload {
             Payload::Memory(bytes) => Ok(bytes.to_vec()),
             Payload::File {
@@ -195,7 +195,7 @@ impl WadWriter {
                 Some(&offset) => offset,
                 None => {
                     let offset = game_len + tail.len() as u64;
-                    tail.extend_from_slice(&self.payload_bytes(entry)?);
+                    tail.extend_from_slice(&self.entry_bytes(entry)?);
                     placed.insert(key, offset);
                     offset
                 }

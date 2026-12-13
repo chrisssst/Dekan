@@ -8,8 +8,8 @@ pub const COMPAT_BRIDGE: &str = "bullet_bridge.dll";
 pub const COMPAT_LAUNCHER: &str = "bullet_launcher.exe";
 pub const SHIPPED_TOOLS: [&str; 4] = [LAUNCHER, BRIDGE, COMPAT_BRIDGE, COMPAT_LAUNCHER];
 
-const LAUNCHER_HASH: &str = "7cfd70afaeeaa00cb2a0b6f900cf9c916b2b14a8ed047615b6687c7129fdf994";
-const BRIDGE_HASH: &str = "73c81ad10b5e5a7d4fb8503c6436cf45d7b0af3fd09932a96ef4e22f11f89a9c";
+const LAUNCHER_HASH: &str = "ba1a94fb38e8884e9248579ba38ffb47e64c0739e496694aa6821e2314cef307";
+const BRIDGE_HASH: &str = "d396b6e582b9c1f5b6441f0de3c491c4fb26f513908f53fca9d56d4935784893";
 
 pub fn source_name(name: &str) -> Option<&'static str> {
     match name {
@@ -31,7 +31,7 @@ pub fn verify_bytes(name: &str, bytes: &[u8]) -> Result<(), String> {
         .collect();
     if actual != expected {
         return Err(format!(
-            "Dekan native component {name} does not match this release; reinstall Dekan 2.3"
+            "Dekan native component {name} does not match this release; reinstall Dekan 2.4"
         ));
     }
     Ok(())

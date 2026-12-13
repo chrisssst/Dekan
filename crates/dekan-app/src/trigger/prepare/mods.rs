@@ -8,7 +8,12 @@ impl InjectionTrigger {
 
         let mut mods = Vec::new();
         let mut loading_picks = Vec::new();
+        let custom_skin_champs: std::collections::HashSet<u32> =
+            self.state_rx.borrow().mods.skin.keys().copied().collect();
         for (champ_id, entry_id) in key.picks() {
+            if custom_skin_champs.contains(&champ_id) {
+                continue;
+            }
             match self.prepare_mods(champ_id, entry_id).await {
                 Some(prepared) => {
                     if let Some(first) = prepared.first() {
@@ -24,6 +29,7 @@ impl InjectionTrigger {
                             mod_folder: self.paths.mods_dir.join(first),
                             skin_id: entry_id,
                             parent_skin_id,
+                            classic_slots: Vec::new(),
                         });
                     }
                     mods.extend(prepared);
@@ -66,7 +72,7 @@ impl InjectionTrigger {
                 for champion in champions {
                     let champion = Some(champion);
                     let catalog = dekan_core::mods::scan_catalog(&roots, champion, &|_| true);
-                    for name in dekan_app::mods_store::stage_selected(
+                    for name in dekan_app::mods_store::stage_selected_keep_existing(
                         &catalog, &selection, champion, &mods_dir,
                     ) {
                         if !staged.contains(&name) {
@@ -74,7 +80,10 @@ impl InjectionTrigger {
                         }
                     }
                 }
+                dekan_app::mods_store::prune_stale_staged(&mods_dir, &staged);
 
+                let staged =
+                    dekan_inject::gamedata::materialize_gamedata_mods(staged, &mods_dir, &game_dir);
                 drop_incompatible_mods(staged, &mods_dir, &game_dir)
             })
             .await;
@@ -296,39 +305,23 @@ pub(crate) fn find_skin_archive(
     champ_id: u32,
     skin_id: u32,
 ) -> Option<PathBuf> {
-    for root in candidate_roots {
-        if !root.is_dir() {
-            continue;
+    let champ = champ_id.to_string();
+    let skin = skin_id.to_string();
+    let file = format!("{skin_id}.fantome");
+    let joined = format!("{champ_id}_{skin_id}.fantome");
+    for root in candidate_roots.iter().filter(|r| r.is_dir()) {
+        let candidates = [
+            root.join(&champ).join(&skin).join(&file),
+            root.join(&champ).join(&file),
+            root.join(&joined),
+            root.join(&file),
+        ];
+        if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+            return Some(found);
         }
-
-        let p1 = root
-            .join(champ_id.to_string())
-            .join(skin_id.to_string())
-            .join(format!("{skin_id}.fantome"));
-        if p1.is_file() {
-            return Some(p1);
-        }
-
-        let p2 = root
-            .join(champ_id.to_string())
-            .join(format!("{skin_id}.fantome"));
-        if p2.is_file() {
-            return Some(p2);
-        }
-
-        let p3 = root.join(format!("{champ_id}_{skin_id}.fantome"));
-        if p3.is_file() {
-            return Some(p3);
-        }
-
-        let p4 = root.join(format!("{skin_id}.fantome"));
-        if p4.is_file() {
-            return Some(p4);
-        }
-
-        let p5 = root.join(champ_id.to_string()).join(skin_id.to_string());
-        if p5.is_dir() {
-            return Some(p5);
+        let dir = root.join(&champ).join(&skin);
+        if dir.is_dir() {
+            return Some(dir);
         }
     }
     None

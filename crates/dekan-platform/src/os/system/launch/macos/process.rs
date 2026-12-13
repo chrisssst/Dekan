@@ -53,9 +53,27 @@ pub fn terminate_process(pid: u32) -> bool {
     unsafe { libc::kill(raw_pid, libc::SIGTERM) == 0 }
 }
 
+pub type ProcessInstance = (u32, u64);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessEntry {
+    pub pid: u32,
+    pub name: String,
+}
+
 pub struct ProcessFinder;
 
 impl ProcessFinder {
+    #[must_use]
+    pub fn process_creation_ticks(pid: u32) -> Option<u64> {
+        let info = bsd_info(pid)?;
+        Some(
+            info.pbi_start_tvsec
+                .saturating_mul(1_000_000)
+                .saturating_add(info.pbi_start_tvusec),
+        )
+    }
+
     #[must_use]
     pub fn process_age(pid: u32) -> Option<Duration> {
         let info = bsd_info(pid)?;
@@ -63,6 +81,33 @@ impl ProcessFinder {
             + Duration::from_secs(info.pbi_start_tvsec)
             + Duration::from_micros(info.pbi_start_tvusec);
         SystemTime::now().duration_since(started).ok()
+    }
+
+    pub fn running_processes() -> Result<Vec<ProcessEntry>, PlatformError> {
+        let mut list = Vec::new();
+        for pid in all_pids()? {
+            let Ok(Some(path)) = Self::get_process_path(pid) else {
+                continue;
+            };
+            let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+                continue;
+            };
+            list.push(ProcessEntry {
+                pid,
+                name: name.to_owned(),
+            });
+        }
+        Ok(list)
+    }
+
+    pub fn find_running_game_instances(
+        exe_names: &[&str],
+    ) -> Result<Vec<ProcessInstance>, PlatformError> {
+        let matches = Self::find_all_processes(exe_names)?;
+        Ok(matches
+            .into_iter()
+            .map(|(_, pid)| (pid, Self::process_creation_ticks(pid).unwrap_or(0)))
+            .collect())
     }
 
     pub fn get_process_path(pid: u32) -> Result<Option<PathBuf>, PlatformError> {
@@ -104,6 +149,22 @@ impl ProcessFinder {
             }
         }
         Ok(None)
+    }
+
+    pub fn find_all_processes(exe_names: &[&str]) -> Result<Vec<(String, u32)>, PlatformError> {
+        let mut matches = Vec::new();
+        for pid in all_pids()? {
+            let Ok(Some(path)) = Self::get_process_path(pid) else {
+                continue;
+            };
+            let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+                continue;
+            };
+            if exe_names.iter().any(|exe| name.eq_ignore_ascii_case(exe)) {
+                matches.push((name.to_owned(), pid));
+            }
+        }
+        Ok(matches)
     }
 
     pub fn find_first_thread_id(pid: u32) -> Result<Option<u32>, PlatformError> {

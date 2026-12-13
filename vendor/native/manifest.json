@@ -1,15 +1,15 @@
 {
-  "origin": "Latest Windows x64 bridge files supplied by the maintainer with the 1.16 update",
+  "origin": "Updated Bullet Windows x64 bridge and launcher supplied by the maintainer on 2026-12-13",
   "files": [
     {
       "file": "dekan_launcher.exe",
-      "size": 376832,
-      "sha256": "7cfd70afaeeaa00cb2a0b6f900cf9c916b2b14a8ed047615b6687c7129fdf994"
+      "size": 585216,
+      "sha256": "ba1a94fb38e8884e9248579ba38ffb47e64c0739e496694aa6821e2314cef307"
     },
     {
       "file": "dekan_bridge.dll",
-      "size": 530432,
-      "sha256": "73c81ad10b5e5a7d4fb8503c6436cf45d7b0af3fd09932a96ef4e22f11f89a9c"
+      "size": 546816,
+      "sha256": "d396b6e582b9c1f5b6441f0de3c491c4fb26f513908f53fca9d56d4935784893"
     }
   ],
   "compatibility_alias": {

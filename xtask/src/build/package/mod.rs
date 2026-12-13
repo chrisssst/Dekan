@@ -139,6 +139,23 @@ pub(crate) fn run_package() {
         dekan_party::config::DEFAULT_RELAY_URL
     );
 
+    for file in [
+        "LICENSE",
+        "THIRD-PARTY-NOTICES.md",
+        "UPSTREAM-NOTICE.md",
+    ] {
+        let destination = dist_dir.join(file);
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).expect("create license directory");
+        }
+        std::fs::copy(workspace_root.join(file), &destination).expect("copy legal notice");
+        let legal_bytes = std::fs::read(&destination).expect("read legal notice");
+        let legal_hash = dekan_inject::dll_validator::to_hex(&Sha256::digest(&legal_bytes));
+        checksum_content.push_str(&format!("{legal_hash} *{file}\n"));
+    }
+    let party_bytes = std::fs::read(dist_dir.join("party.json")).expect("read party settings");
+    let party_hash = dekan_inject::dll_validator::to_hex(&Sha256::digest(&party_bytes));
+    checksum_content.push_str(&format!("{party_hash} *party.json\n"));
     std::fs::write(dist_dir.join("SHA256SUMS"), &checksum_content).expect("write checksum file");
 
     println!("\n[OK] Package created successfully in dist/!");

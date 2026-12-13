@@ -3,6 +3,36 @@
 Dekan's own source code is licensed under the [MIT License](LICENSE). This file lists the third-party
 components Dekan uses or depends on and the terms they come with.
 
+## Bullet source
+
+The Bullet 1.19 source included in Dekan 2.4 is Copyright (c) 2026 Isllan Toso.
+Its original MIT license is reproduced below.
+See [UPSTREAM-NOTICE.md](UPSTREAM-NOTICE.md) for integration provenance.
+
+```text
+MIT License
+
+Copyright (c) 2026 Isllan Toso
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Rust crates
 
 `dekan.exe` statically links open-source Rust crates from [crates.io](https://crates.io). Every crate in the
@@ -40,17 +70,11 @@ included in each crate's source, which is available from crates.io at the versio
 
 ## Reference projects
 
-Dekan was built by studying the projects listed in the README's acknowledgements. Reference-project source is not included unless explicitly identified. The maintainer-supplied native bridge payloads in `vendor/native` are packaged with their provenance and pinned hashes. Where a reference is GPL-licensed, Dekan reimplements the behavior it needs independently.
+The upstream MIT source is identified above. The maintainer-supplied native bridge
+payloads in `vendor/native` are packaged with their provenance and pinned hashes.
+Other components retain their own terms; Dekan's MIT license does not replace them.
 
 ## Trademarks
 
 League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc. Dekan is not
 affiliated with, endorsed or sponsored by Riot Games.
-
-## Upstream source
-
-Parts of Dekan are derived from an MIT-licensed upstream project, whose license requires this notice
-to be kept:
-
-> Copyright (c) 2026 Dekan. Permission is hereby granted, free of charge, to any person obtaining a copy of
-> this software and associated documentation files, under the terms of the MIT License (same text as `LICENSE`).

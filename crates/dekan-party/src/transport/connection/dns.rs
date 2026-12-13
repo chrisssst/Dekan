@@ -119,7 +119,7 @@ fn parse(bytes: &[u8], host: &str) -> Result<Vec<SocketAddr>, String> {
     Ok(addresses)
 }
 
-fn public_ipv4(ip: Ipv4Addr) -> bool {
+pub(super) fn public_ipv4(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
     !(ip.is_private()
         || ip.is_loopback()

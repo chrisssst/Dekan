@@ -30,6 +30,9 @@
       pop.id = POPOVER_ID;
       document.body.appendChild(pop);
     }
+    const focused = document.activeElement;
+    const focusId = focused && focused.id;
+    const caret = focused && focused.selectionStart;
     pop.innerHTML = "";
     let content;
     try { content = document.createElement("lc-flyout-content"); } catch (_) { content = document.createElement("div"); }
@@ -39,13 +42,20 @@
     head.className = "dekan-pop-head";
     const brand = document.createElement("span");
     brand.className = "dekan-pop-brand";
-    brand.textContent = "DEKAN";
+    const logo = panelNode("img", "dekan-brand-logo", null, brand);
+    logo.src = DEKAN_ICON_URI;
+    logo.alt = "Dekan";
+    const identity = panelNode("span", "", null, brand);
+    const name = panelNode("span", "dekan-brand-name", "DEKAN", identity);
+    panelNode("span", "dekan-brand-version", "v" + DEKAN_VERSION, name);
+    panelNode("small", "dekan-brand-subtitle", translate("Native Client Mode"), identity);
     head.appendChild(brand);
     const tabs = document.createElement("div");
     tabs.className = "dekan-pop-tabs";
     const tabDefs = [
       ["home", translate("Home")],
       ["mods", translate("Mods")],
+      ["explore", translate("Explore")],
       ["party", translate("Party")],
       ["support", translate("Support")],
     ];
@@ -55,10 +65,14 @@
       tb.type = "button";
       tb.className = "dekan-pop-tab" + (state.popoverTab === key ? " active" : "");
       tb.textContent = label;
-      tb.onclick = (ev) => { ev.stopPropagation(); state.popoverTab = key; renderNavPopover(anchor); };
+      tb.onclick = (ev) => { ev.stopPropagation(); if (key === "explore") { showExplore(anchor); } else { state.popoverTab = key; renderNavPopover(anchor); } };
       tabs.appendChild(tb);
     }
     head.appendChild(tabs);
+    const close = panelNode("button", "dekan-panel-close", "×", head);
+    close.type = "button";
+    close.setAttribute("aria-label", translate("Close"));
+    close.onclick = ev => { ev.stopPropagation(); closePopover(); };
     frame.appendChild(head);
     const body = document.createElement("div");
     body.className = "dekan-pop-body";
@@ -97,51 +111,9 @@
       starBtn.onclick = (ev) => { ev.stopPropagation(); window.open("https://github.com/chrisssst/Dekan", "_blank"); closePopover(); };
       body.appendChild(starBtn);
     } else if (state.popoverTab === "mods") {
-      const mods = state.catalog && state.catalog.mods;
-      const groups = [
-        ["map", translate("Map")],
-        ["font", translate("Font")],
-        ["announcer", translate("Announcer")],
-        ["skin", translate("Skin mod")],
-        ["others", translate("Others")],
-      ];
-      let any = false;
-      const sel = cloneModSel();
-      for (const [slot, title] of groups) {
-        const list = mods && Array.isArray(mods[slot]) ? mods[slot] : [];
-        if (list.length === 0) continue;
-        any = true;
-        const wrap = document.createElement("div");
-        const h = document.createElement("div");
-        h.className = "dekan-mod-group-title";
-        h.textContent = title;
-        wrap.appendChild(h);
-        const row = document.createElement("div");
-        row.className = "dekan-chip-row";
-        for (const item of list) {
-          const active = slot === "others" ? sel.others.includes(item.id) : sel[slot] === item.id;
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "dekan-chip" + (active ? " active" : "");
-          chip.textContent = item.name;
-          chip.onclick = (ev) => { ev.stopPropagation(); toggleModSlot(slot, item.id, anchor); };
-          row.appendChild(chip);
-        }
-        wrap.appendChild(row);
-        body.appendChild(wrap);
-      }
-      if (!any) {
-        const empty = document.createElement("div");
-        empty.className = "dekan-pop-empty";
-        empty.textContent = translate("No custom mods installed (maps, fonts, announcers).");
-        body.appendChild(empty);
-      }
-      const folderBtn = document.createElement("button");
-      folderBtn.type = "button";
-      folderBtn.className = "dekan-pop-btn";
-      folderBtn.textContent = translate("Open mods folder");
-      folderBtn.onclick = (ev) => { ev.stopPropagation(); state.queue.push({ type: "open_mods_folder" }); closePopover(); };
-      body.appendChild(folderBtn);
+      renderModsPanel(body, anchor);
+    } else if (state.popoverTab === "explore") {
+      renderExplorePanel(body, anchor);
     } else if (state.popoverTab === "party") {
       if (party && party.joinable_friends > 0) {
         const joinBtn = document.createElement("button");
@@ -195,9 +167,16 @@
     frame.appendChild(body);
     content.appendChild(frame);
     pop.appendChild(content);
+    if (focusId) {
+      const input = document.getElementById(focusId);
+      if (input && typeof input.focus === "function") {
+        input.focus();
+        if (typeof caret === "number" && typeof input.setSelectionRange === "function") input.setSelectionRange(caret, caret);
+      }
+    }
     const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
     if (rect && rect.width > 0) {
-      pop.style.left = Math.max(12, Math.min(window.innerWidth - 340, Math.round(rect.left + rect.width / 2 - 166))) + "px";
+      pop.style.left = Math.max(12, Math.min(window.innerWidth - 662, Math.round(rect.left + rect.width / 2 - 325))) + "px";
       pop.style.top = Math.round(rect.bottom + 4) + "px";
     } else {
       pop.style.right = "18px";

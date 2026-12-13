@@ -200,6 +200,7 @@ fn stopping_to_share_drops_the_friends_picks() {
         vec![PartyPeer {
             member_id: 7,
             puuid: "friend".into(),
+            display_name: String::new(),
             champion_id: 1,
             skin_id: 1_004,
             chroma_id: None,

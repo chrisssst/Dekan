@@ -1,53 +1,9 @@
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-pub fn tray_status(
-    state: &dekan_core::state::AppState,
-    tools_missing: bool,
-    text: &'static dekan_platform::i18n::Text,
-) -> &'static str {
-    use dekan_core::phase::GamePhase;
-    use dekan_core::state::InjectionStatus;
-
-    if tools_missing {
-        return text.status_tools_missing;
-    }
-    if !state.lcu_connected {
-        return text.status_waiting_league;
-    }
-    match state.phase {
-        GamePhase::Lobby => text.status_lobby,
-        GamePhase::Matchmaking | GamePhase::CheckedIntoTournament => text.status_matchmaking,
-        GamePhase::ReadyCheck => text.status_ready_check,
-        GamePhase::ChampSelect => text.status_champ_select,
-        GamePhase::Finalization => text.status_finalization,
-
-        GamePhase::GameStart | GamePhase::InProgress => match state.injection {
-            InjectionStatus::Pending => text.status_injecting,
-            InjectionStatus::Confirmed => text.status_in_game_confirmed,
-            InjectionStatus::Unconfirmed => text.status_in_game_unconfirmed,
-            InjectionStatus::PatcherExited { code }
-                if dekan_inject::pipeline::closed_by_another_program(code) =>
-            {
-                text.status_in_game_patcher_killed
-            }
-            InjectionStatus::Failed { .. } | InjectionStatus::PatcherExited { .. } => {
-                text.status_in_game_failed
-            }
-            InjectionStatus::Idle => text.status_in_game,
-        },
-        GamePhase::Reconnect => text.status_reconnecting,
-        GamePhase::None
-        | GamePhase::WaitingForStats
-        | GamePhase::PreEndOfGame
-        | GamePhase::EndOfGame
-        | GamePhase::FailedToLaunch
-        | GamePhase::TerminatedInError => text.status_connected,
-    }
-}
-
 pub struct ReleaseNotices {
     pub dekan: dekan_app::update_check::UpdateNotice,
+    pub ltk: dekan_app::ltk_update::LtkUpdateNotice,
     pub custom_mods: dekan_app::mod_repair::CustomModsNotice,
     pub repair: dekan_app::control_panel::RepairState,
 }
@@ -64,7 +20,29 @@ pub fn panel_links_for(
     let last_failing = std::sync::Mutex::new(Vec::<String>::new());
     let snapshot = move || {
         let (party_line, in_room) = controller.party();
-        let lcu_connected = state_rx.borrow().lcu_connected;
+        let (lcu_connected, party_members) = {
+            let st = state_rx.borrow();
+            let mut members = Vec::new();
+            if in_room && st.party_share {
+                if let Some(me) = st
+                    .local_summoner_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                {
+                    members.push(me.to_owned());
+                }
+                for peer in &st.party_peers {
+                    let name = peer.display_name.trim();
+                    if !name.is_empty() {
+                        members.push(name.to_owned());
+                    } else {
+                        members.push(format!("Player #{}", peer.member_id % 1000));
+                    }
+                }
+            }
+            (st.lcu_connected, members)
+        };
         let autostart = match dekan_platform::autostart::is_enabled() {
             Ok(enabled) => enabled,
             Err(e) => {
@@ -72,40 +50,26 @@ pub fn panel_links_for(
                 false
             }
         };
-        let manager = match dekan_inject::ltf::check_manager_install() {
-            dekan_inject::ltf::ManagerInstallState::Ready { version, .. } => {
-                dekan_app::control_panel::ManagerStatus::Ready {
-                    version: version.map(dekan_platform::version::format_version),
-                }
-            }
-            dekan_inject::ltf::ManagerInstallState::Outdated { found, .. } => {
-                dekan_app::control_panel::ManagerStatus::Outdated {
-                    found: dekan_platform::version::format_version(found),
-                    required: dekan_platform::version::format_version(
-                        dekan_inject::ltf::MIN_MANAGER_VERSION,
-                    ),
-                }
-            }
-            dekan_inject::ltf::ManagerInstallState::Missing => {
-                dekan_app::control_panel::ManagerStatus::Missing
-            }
-        };
         let facts = dekan_app::control_panel::Facts {
             status: controller.status(),
             party_line,
             in_room,
+            party_members,
             auto_accept: dekan_platform::preferences::AUTO_ACCEPT.is_enabled(),
             injection: dekan_platform::preferences::INJECTION.is_enabled(),
             random_skin: dekan_platform::preferences::RANDOM_SKIN.is_enabled(),
             light_loading: dekan_platform::preferences::LIGHT_LOADING.is_enabled(),
             in_client_ui: dekan_platform::preferences::IN_CLIENT_UI.is_enabled(),
             autostart,
+            reduce_motion: dekan_platform::preferences::REDUCE_MOTION.is_enabled(),
+            notifications: dekan_platform::preferences::NOTIFICATIONS.is_enabled(),
             tools_present: dekan_app::control_panel::tools_present(&tools),
-            manager,
             game_found: dekan_app::control_panel::game_found(&game_dir),
             lcu_connected,
             elevated,
+            league_elevated: dekan_app::control_panel::league_process_elevated().is_some(),
             update: notices.dekan.available().map(|latest| latest.to_string()),
+            ltk_update: notices.ltk.available(),
             custom_mods: notices.custom_mods.summary(),
             stats: dekan_platform::paths::state_dir()
                 .ok()
@@ -190,6 +154,7 @@ impl TrayActions {
                 let text = dekan_platform::i18n::text();
                 let outcome =
                     dekan_app::mod_repair::restore_originals(&self.mod_roots, &self.state_dir);
+                let ok = !outcome.busy && outcome.failed.is_empty();
                 let body = if outcome.busy {
                     text.custom_mods_restore_busy.to_owned()
                 } else if let Some(first) = outcome.failed.first() {
@@ -202,6 +167,8 @@ impl TrayActions {
                         &outcome.restored.to_string(),
                     )
                 };
+                self.repair.set_feedback(ok, body.clone());
+                dekan_platform::panel::refresh_open_panel();
                 self.notifier.notify(text.custom_mods_restored_title, &body);
             }
             dekan_platform::tray::TrayEvent::Activated => {
@@ -222,12 +189,6 @@ impl TrayActions {
                     Err(e) => warn!(error = %e, "Could not change the random skin setting"),
                 }
             }
-            dekan_platform::tray::TrayEvent::ToggleInClientUi => {
-                match dekan_platform::preferences::IN_CLIENT_UI.toggle() {
-                    Ok(enabled) => info!(enabled, "Native in-client mode changed"),
-                    Err(e) => warn!(error = %e, "Could not save native in-client mode"),
-                }
-            }
             dekan_platform::tray::TrayEvent::ToggleLightLoading => {
                 match dekan_platform::preferences::LIGHT_LOADING.toggle() {
                     Ok(enabled) => info!(
@@ -235,6 +196,19 @@ impl TrayActions {
                         "Light match loading changed from the control panel"
                     ),
                     Err(e) => warn!(error = %e, "Could not change the light match loading setting"),
+                }
+            }
+            dekan_platform::tray::TrayEvent::ToggleInClientUi => {
+                match dekan_platform::preferences::IN_CLIENT_UI.toggle() {
+                    Ok(enabled) => {
+                        info!(
+                            enabled,
+                            "In-client skin selection changed from the control panel"
+                        );
+                    }
+                    Err(e) => {
+                        warn!(error = %e, "Could not change the in-client skin selection setting")
+                    }
                 }
             }
             dekan_platform::tray::TrayEvent::OpenLogs => {
@@ -260,45 +234,10 @@ impl TrayActions {
                 dekan_platform::welcome::show_about_window();
             }
             dekan_platform::tray::TrayEvent::MarkProblem => {
-                let phase = self.mark_state.borrow().phase;
-                match self.mark_live.latest() {
-                    Some(live) => warn!(
-                        phase = ?phase,
-                        game_time = %self.mark_live
-                            .game_time_at(std::time::SystemTime::now())
-                            .map(dekan_app::live_game::format_game_time)
-                            .unwrap_or_default(),
-                        champion = %live.champion,
-                        skin_id = live.skin_id,
-                        skin_name = %live.skin_name,
-                        "User marked a problem"
-                    ),
-                    None => {
-                        warn!(phase = ?phase, "User marked a problem (no live game data at this moment)")
-                    }
-                }
+                super::repair::handle_mark_problem(&self.mark_state, &self.mark_live, &self.repair);
             }
             dekan_platform::tray::TrayEvent::ExportDiagnostics => {
-                match self.logs_dir.as_deref().map(|dir| {
-                    dekan_app::control_panel::export_diagnostics(
-                        dir,
-                        std::time::SystemTime::now(),
-                        &[],
-                    )
-                }) {
-                    Some(Ok(zip)) => {
-                        info!(file = %zip.display(), "Diagnostics exported");
-                        if let Some(dir) = zip.parent() {
-                            if let Err(e) = dekan_platform::shell::open_folder(dir) {
-                                warn!(error = %e, "Could not open the diagnostics folder");
-                            }
-                        }
-                    }
-                    Some(Err(e)) => warn!(error = %e, "Diagnostics could not be exported"),
-                    None => warn!(
-                        "Diagnostics requested, but the logs folder could not be resolved at boot"
-                    ),
-                }
+                super::repair::handle_export_diagnostics(self.logs_dir.as_deref(), &self.repair);
             }
             dekan_platform::tray::TrayEvent::RepairSkins => {
                 super::repair::spawn_repair_skins(
@@ -316,10 +255,42 @@ impl TrayActions {
                     self.notifier.clone(),
                 );
             }
+            dekan_platform::tray::TrayEvent::PickLtkManager => {
+                super::repair::spawn_pick_ltk_manager(
+                    self.repair.clone(),
+                    self.state_dir.clone(),
+                    self.notifier.clone(),
+                );
+            }
+            dekan_platform::tray::TrayEvent::ToggleReduceMotion => {
+                match dekan_platform::preferences::REDUCE_MOTION.toggle() {
+                    Ok(enabled) => info!(enabled, "Reduced motion changed from the control panel"),
+                    Err(e) => warn!(error = %e, "Could not change the reduced motion setting"),
+                }
+            }
+            dekan_platform::tray::TrayEvent::ToggleNotifications => {
+                match dekan_platform::preferences::NOTIFICATIONS.toggle() {
+                    Ok(enabled) => info!(enabled, "Notifications changed from the control panel"),
+                    Err(e) => warn!(error = %e, "Could not change the notifications setting"),
+                }
+            }
+            dekan_platform::tray::TrayEvent::ResetDefaults => {
+                super::repair::handle_reset_defaults(&self.repair);
+            }
+            dekan_platform::tray::TrayEvent::ResetStats => {
+                dekan_app::stats::reset_session();
+                dekan_platform::panel::refresh_open_panel();
+            }
             dekan_platform::tray::TrayEvent::OpenRelease => {
                 let page = dekan_app::update_check::release_page();
                 if let Err(e) = dekan_platform::shell::open_web_page(&page) {
                     warn!(error = %e, page = %page, "Could not open the release page");
+                }
+            }
+            dekan_platform::tray::TrayEvent::OpenLtkRelease => {
+                let page = dekan_app::ltk_update::LTK_RELEASES_PAGE;
+                if let Err(e) = dekan_platform::shell::open_web_page(page) {
+                    warn!(error = %e, page = %page, "Could not open the LTK Manager release page");
                 }
             }
             dekan_platform::tray::TrayEvent::OpenProject => {
@@ -348,7 +319,7 @@ impl TrayActions {
 
 #[cfg(test)]
 mod tests {
-    use super::tray_status;
+    use super::super::tasks::tray_status;
     use dekan_core::phase::GamePhase;
     use dekan_core::state::{AppState, InjectionStatus};
 

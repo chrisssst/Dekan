@@ -206,15 +206,11 @@ pub async fn spawn_macos_patcher(
         })
     });
 
-    Ok(OverlayProcess {
-        child: None,
-        _stdin: None,
-        signals: rx,
-        _stdout_reader: Some(monitor),
-        _stderr_reader: None,
-        hooked: false,
-        shutdown_hook: Some(shutdown_hook),
-    })
+    Ok(OverlayProcess::from_managed_session(
+        rx,
+        Some(monitor),
+        Some(shutdown_hook),
+    ))
 }
 
 #[cfg(test)]

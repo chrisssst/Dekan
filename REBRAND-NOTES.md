@@ -1,20 +1,17 @@
-# Dekan 2.2 product notes
+# Dekan 2.4 integration
 
-Dekan maintains its own product identity and release configuration.
+The supplied Bullet 1.19 source is the application baseline. Its new UI layout,
+mod explorer, archive handling, language preference store and recovery code are retained.
+Dekan 2.3 supplies the product artwork, Classic/Crimson/Obsidian themes, encrypted
+party implementation and relay worker, Discord Rich Presence, GitHub OAuth identity,
+release verification key, release/promote/star notification workflows, and native client UI.
+The only selectable UI and installer languages are Turkish and English.
 
-Customized for Dekan:
+The maintainer supplied an updated native bridge and launcher on 2026-12-13; those exact bytes replace the Dekan 2.3 bundle, with matching release hash pins.
+Its required compatibility filenames remain internal; they are not product branding.
+The public Bullet source does not include the private LTF implementation; the supplied
+Dekan bridge implementation is integrated instead. Real game and client compatibility
+must be verified against an installed League client before promotion.
 
-- application/product name, executable and installer names
-- Rust crate/package names (`dekan-*`)
-- `%LOCALAPPDATA%\Dekan`, registry/autostart names and `DEKAN_*` variables
-- party/protocol branding (`DEKAN1` / `dekan-party`) using the Dekan Cloudflare relay and migrating the former default
-- Windows version metadata, installer metadata and GitHub workflow branding
-- supplied Dekan logo for app, installer and the Slint UI
-- interface languages reduced to Turkish and English
-- Turkish is the default/fallback interface language; English remains available for English locales
-- Discord community links point to `https://discord.gg/dekan`
-- existing Dekan release/promote/star-notification workflow customizations are retained
-
-Dekan uses the MIT license in `LICENSE`; third-party dependency terms remain in `THIRD-PARTY-NOTICES.md`.
-
-The source archive retains the supplied Dekan logos, icons, banner and README screenshots unchanged.
+The main license identifies Dekan; the original upstream copyright and license remain
+in THIRD-PARTY-NOTICES.md and are included in both portable and installer packages.

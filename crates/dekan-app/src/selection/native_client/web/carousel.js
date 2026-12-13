@@ -315,7 +315,7 @@
     }
   }
   window.__dekanInClient = {
-    version: 18,
+    version: 19,
     sync(catalog, selectedId) {
       const prevChamp = state.catalog ? state.catalog.champion_id : null;
       state.catalog = catalog;
@@ -327,7 +327,11 @@
       setObserverActive(Boolean(catalog && catalog.champion_id > 0));
       pollCarouselSelection();
       syncIdentityAndParty();
-      if (document.getElementById(POPOVER_ID)) renderNavPopover(document.getElementById(NAV_BTN_ID));
+      const panelKey = JSON.stringify([catalog && catalog.mods, catalog && catalog.party, catalog && catalog.explore, window.__dekanLanguage]);
+      if (state.panelKey !== panelKey) {
+        state.panelKey = panelKey;
+        if (document.getElementById(POPOVER_ID)) renderNavPopover(document.getElementById(NAV_BTN_ID));
+      }
       return state.queue.splice(0, state.queue.length);
     },
     drain(rustSelectedId) {

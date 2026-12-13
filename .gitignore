@@ -7,6 +7,8 @@
 .idea/
 .vscode/
 .vs/
+.claude/
+.agents/
 *.swp
 *.swo
 
@@ -23,6 +25,9 @@ $RECYCLE.BIN/
 # Binaries are built or supplied by the user, never versioned
 *.exe
 *.dll
+!/vendor/native/dekan_launcher.exe
+!/vendor/native/dekan_bridge.dll
+**/node_modules/
 
 # Game data and mods (large, copyrighted, or generated per patch)
 hashes.game.txt
@@ -55,7 +60,6 @@ relay-worker/.dev.vars
 *.pfx
 
 # Documentação técnica e diagnósticos locais (ADR-048)
-docs/
 native-integration-diagnostics.json
 graphify-out/
 
@@ -77,6 +81,7 @@ __pycache__/
 .mypy_cache/
 
 # Retired native engine sources, kept only in the private repository
+.private/
 crates/dekan-native-dll/
 crates/dekan-native-host/
 crates/dekan-native-protocol/
@@ -86,5 +91,5 @@ crates/dekan-inject/tests/native_provider_orchestration.rs
 crates/dekan-wad/tests/native_engine_validation.rs
 scratch/
 
-!/vendor/native/dekan_launcher.exe
-!/vendor/native/dekan_bridge.dll
+
+.codegraph/

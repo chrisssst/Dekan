@@ -120,13 +120,18 @@ pub(crate) fn resolve_tools_dir(candidates: &[PathBuf]) -> (PathBuf, ToolsSource
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let complete = |dir: &PathBuf| {
-            (dir.join(LTF_LAUNCHER_EXE).is_file() && dir.join(LTF_BRIDGE_DLL).is_file())
-                || (dir.join("dekan-br.exe").is_file() && dir.join("dekan-br.dll").is_file())
-        };
-        if let Some(dir) = candidates.iter().find(|dir| complete(dir)) {
+        if let Some(dir) = candidates
+            .iter()
+            .find(|dir| dekan_inject::provider::selector::dir_has_any_valid_pair(dir))
+        {
             info!(tools = %dir.display(), "Injection tools found");
             return (dir.clone(), ToolsSource::Own);
+        }
+        if let Some((host, _)) = dekan_inject::provider::discover_standalone_pair(candidates)
+            && let Some(parent) = host.parent()
+        {
+            info!(tools = %parent.display(), "Standalone LTK patcher tools found");
+            return (parent.to_path_buf(), ToolsSource::Own);
         }
         (
             candidates.first().cloned().unwrap_or_default(),
@@ -143,7 +148,19 @@ pub fn required_tool_files(paths: &ResolvedPaths) -> Vec<PathBuf> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        vec![paths.native_host_exe.clone(), paths.native_dll_path.clone()]
+        let standalone_host = paths
+            .tools_dir
+            .join(dekan_inject::provider::STANDALONE_HOST_EXE);
+        let standalone_dll = paths
+            .tools_dir
+            .join(dekan_inject::provider::STANDALONE_DLL_FILE);
+        if paths.native_host_exe.is_file() && paths.native_dll_path.is_file() {
+            vec![paths.native_host_exe.clone(), paths.native_dll_path.clone()]
+        } else if standalone_host.is_file() && standalone_dll.is_file() {
+            vec![standalone_host, standalone_dll]
+        } else {
+            vec![paths.native_host_exe.clone(), paths.native_dll_path.clone()]
+        }
     }
 }
 

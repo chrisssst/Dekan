@@ -28,6 +28,21 @@ pub struct CurrentSummoner {
     pub summoner_id: u64,
     #[serde(default)]
     pub internal_name: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub game_name: String,
+}
+
+impl CurrentSummoner {
+    #[must_use]
+    pub fn best_name(&self) -> Option<String> {
+        [&self.game_name, &self.display_name, &self.internal_name]
+            .into_iter()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+            .map(str::to_owned)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -175,6 +190,8 @@ mod tests {
             puuid: "bbbb-2222".into(),
             summoner_id: 0,
             internal_name: String::new(),
+            display_name: String::new(),
+            game_name: String::new(),
         };
         let pick = session().local_selection(Some(&me), None).cloned();
         let pick = pick.expect("local player must be found");
