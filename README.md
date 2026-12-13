@@ -26,7 +26,7 @@
 </p>
 
 > [!NOTE]
-> **Dekan 2.5** integrates the Bullet 1.20 baseline with Dekan artwork, Classic/Crimson/Obsidian themes, Turkish/English, encrypted Party Mode and Discord Rich Presence. See the [release notes](https://github.com/chrisssst/Dekan/releases/tag/v2.5) for changes and verification details.
+> **Dekan 2.5** includes Dekan artwork, Classic/Crimson/Obsidian themes, Turkish/English, encrypted Party Mode and Discord Rich Presence. See the [release notes](https://github.com/chrisssst/Dekan/releases/tag/v2.5) for changes and verification details.
 
 > [!WARNING]
 > **Educational Project & Disclaimer:** Dekan is developed strictly for **educational and research purposes**. It is provided as is, without warranty of any kind. The author takes **no responsibility** for any account penalties, bans, damages, or consequences resulting from using or misusing this software. You use it at your own risk.
