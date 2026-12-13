@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
-const manifest = JSON.parse(read('docs/releases/2.4-preservation.json'));
+const manifest = JSON.parse(read('docs/releases/2.5-preservation.json'));
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const updateKey = read('crates/dekan-app/src/updates/self_update/mod.rs').match(/const RELEASE_PUBLIC_KEY: \[u8; 32\] = \[[^]*?\n\];/)[0];
 assert.equal(hash(updateKey.replace(/\s/g,'')),manifest.update_public_key_sha256);
@@ -13,6 +13,11 @@ for (const [file, expected] of Object.entries(manifest.binary_assets)) {
   assert.equal(hash(fs.readFileSync(path.join(root,file))), expected, file);
 }
 const native = JSON.parse(read('vendor/native/manifest.json'));
+for (const [file, expected] of Object.entries(manifest.imported_source)) {
+  assert.equal(hash(read(file).replaceAll('\r\n','\n')), expected, file);
+}
+assert.deepEqual(manifest.launcher_icon, native.launcher_icon);
+assert.equal(manifest.upstream_inputs[native.source_installer.file], native.source_installer.sha256);
 for (const entry of native.files) {
   const bytes = fs.readFileSync(path.join(root, 'vendor/native', entry.file));
   assert.equal(bytes.length, entry.size);
@@ -22,7 +27,7 @@ for (const entry of native.files) {
 for (const [file, expected] of Object.entries(manifest.source_identity)) {
   assert.equal(hash(read(file).replaceAll('\r\n','\n')), expected, file);
 }
-assert.match(read('Cargo.toml'), /version = "2\.4\.0"/);
+assert.match(read('Cargo.toml'), /version = "2\.5\.0"/);
 assert.match(read('Cargo.toml'), /repository = "https:\/\/github.com\/chrisssst\/Dekan"/);
 const language = read('crates/dekan-platform/src/ui/locale/lang.rs');
 assert.match(language,/pub enum Language \{\s*Turkish,\s*English,?\s*\}/);
@@ -47,8 +52,13 @@ const languages = [...installer.matchAll(/^Name: "([^"]+)"; MessagesFile:/gm)].m
 assert.deepEqual(languages,['turkish','english']);
 assert.match(installer,/THIRD-PARTY-NOTICES.md/);
 assert.ok(!fs.existsSync(path.join(root, "licenses")));
+assert.ok(!installer.includes('DestName: "LICENSE.txt"'));
+assert.ok(!/^Source: "\.\.\\LICENSE"/m.test(installer));
+assert.ok(installer.includes('Name: "{app}\\LICENSE.txt"'));
+assert.ok(installer.includes('Name: "{app}\\licenses"'));
 assert.match(read('LICENSE'),/Copyright \(c\) 2026 Dekan/);
 assert.match(read('THIRD-PARTY-NOTICES.md'),/Copyright \(c\) 2026 Isllan Toso/);
+assert.ok(read('THIRD-PARTY-NOTICES.md').includes(read('LICENSE').trim()));
 for(const file of ['vendor/native/dekan_launcher.exe','vendor/native/dekan_bridge.dll','crates/dekan-inject/src/ltf/native_bundle/mod.rs']) {
   let ignored=false;
   try { execFileSync('git',['check-ignore','--quiet',file],{cwd:root,stdio:'ignore'}); ignored=true; }

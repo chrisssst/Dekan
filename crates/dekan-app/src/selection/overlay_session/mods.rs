@@ -164,9 +164,6 @@ impl OverlaySession {
             }
             OverlayCommand::JoinLobbyParty => {
                 dekan_core::state::set_party_share(&self.state_tx, true);
-                drop(tokio::task::spawn_blocking(|| {
-                    let _ = dekan_platform::party_dialog::dismiss_lobby_invite(); // ignore-ok: dialog may not be open
-                }));
                 info!("Party: joined lobby sharing from in-client button");
             }
             OverlayCommand::OpenModsFolder { category } => {

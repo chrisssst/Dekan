@@ -30,7 +30,7 @@ node ui.mjs
 The supplied native bundle lives in `vendor/native`; packaging verifies its hashes
 and includes required compatibility aliases. No private bridge repository is fetched.
 The portable directory includes all license notices and SHA-256 sums.
-The installer output is `dist/installer/Dekan-Setup-2.4-x64.exe`.
+The installer output is `dist/installer/Dekan-Setup-2.5-x64.exe`.
 
 CI includes Rust checks, the preservation contract, client DOM checks, license
 checks, relay checks and workflow linting. Existing release, promotion and star

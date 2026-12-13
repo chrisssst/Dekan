@@ -113,6 +113,12 @@ impl PartyManager {
             lobby.dismiss();
         }
         let asking = lobby.invite.is_some();
+        if sharing && current.is_some() && current == wanted {
+            if let Some(party_id) = &current {
+                lobby.accepted.insert(party_id.clone());
+            }
+            lobby.dismiss();
+        }
         match lobby_step(
             current.as_deref(),
             wanted.as_deref(),
@@ -185,6 +191,7 @@ impl PartyManager {
         lobby: &mut LobbyFollow,
     ) {
         let still_here = lobby_of(running.as_ref()) == Some(party_id.as_str());
+        let accepted = accepted || (still_here && self.state_rx.borrow().party_share);
         if accepted {
             info!("Party: sharing picks with the friends in the lobby");
             if still_here {
@@ -201,3 +208,7 @@ impl PartyManager {
         self.follow_lobby(running, lobby).await;
     }
 }
+
+#[cfg(test)]
+#[path = "lobby_tests.rs"]
+mod tests;
