@@ -139,11 +139,7 @@ pub(crate) fn run_package() {
         dekan_party::config::DEFAULT_RELAY_URL
     );
 
-    for file in [
-        "LICENSE",
-        "THIRD-PARTY-NOTICES.md",
-        "UPSTREAM-NOTICE.md",
-    ] {
+    for file in ["LICENSE", "THIRD-PARTY-NOTICES.md", "UPSTREAM-NOTICE.md"] {
         let destination = dist_dir.join(file);
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent).expect("create license directory");
