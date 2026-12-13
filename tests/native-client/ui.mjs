@@ -17,7 +17,7 @@ let nextTimer = 0;
 const storage = new Map();
 const originalFetch = async () => ({ ok: false });
 const context = vm.createContext({
-    CSS: css, DEKAN_ICON_URI: icon, DEKAN_VERSION: "2.4",
+    CSS: css, DEKAN_ICON_URI: icon, DEKAN_VERSION: "2.5",
     window, document: window.document, navigator: { language: 'en', clipboard: { writeText() {} } },
     MutationObserver: window.MutationObserver, MessageEvent, WebSocket: class {}, Response,
     setInterval: (fn) => { const id = ++nextTimer; intervals.set(id, fn); return id; },
@@ -91,7 +91,7 @@ assert.equal(opened.pop(), 'https://github.com/chrisssst/Dekan');
 nav.onclick(event); clickTab('Modlar');
 assert.equal(document.querySelector('.dekan-brand-logo').src, icon);
 assert.ok(document.body.textContent.includes('İstemci İçi Mod'));
-assert.ok(document.body.textContent.includes('v2.4'));
+assert.ok(document.body.textContent.includes('v2.5'));
 assert.ok(document.body.textContent.includes('Seslendirme'));
 assert.equal(document.querySelector('.dekan-panel-search').placeholder, 'Kurulu modlarda ara...');
 const uiCategory = document.querySelector('[data-category="ui"]');
@@ -117,6 +117,16 @@ assert.equal(document.querySelector('.dekan-mod-name').textContent, 'Map A');
 clickTab('Explore');
 assert.equal(api.drain(null)[0].type, 'search_explore');
 api.sync({ ...catalog, explore: { page: 1, total: 24, items: [{slug:'test-map',name:'Test map',author:'Author',category:'maps'}] } }, null);
+const missingThumbnail = document.querySelector('.dekan-explore-thumbnail');
+assert.equal(missingThumbnail.src, icon);
+assert.equal(missingThumbnail.alt, 'Test map');
+api.sync({ ...catalog, explore: { page: 1, total: 24, items: [{slug:'test-map',name:'Test map',author:'Author',category:'maps',thumbnail:icon}] } }, null);
+const suppliedThumbnail = document.querySelector('.dekan-explore-thumbnail');
+assert.equal(suppliedThumbnail.src, icon);
+assert.equal(suppliedThumbnail.loading, 'lazy');
+suppliedThumbnail.onerror();
+assert.equal(suppliedThumbnail.src, icon);
+assert.equal(suppliedThumbnail.onerror, null);
 clickButton('Get mod');
 const download = api.drain(null)[0];
 assert.equal(download.url, 'https://runeforge.dev/mods/test-map');

@@ -139,7 +139,7 @@ pub(crate) fn run_package() {
         dekan_party::config::DEFAULT_RELAY_URL
     );
 
-    for file in ["LICENSE", "THIRD-PARTY-NOTICES.md", "UPSTREAM-NOTICE.md"] {
+    for file in ["THIRD-PARTY-NOTICES.md", "UPSTREAM-NOTICE.md"] {
         let destination = dist_dir.join(file);
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent).expect("create license directory");
@@ -176,7 +176,7 @@ pub(crate) fn clean_dist(dist_dir: &std::path::Path) {
         }
         let removed = if path.is_file() {
             std::fs::remove_file(&path)
-        } else if path.is_dir() && name == "installer" {
+        } else if path.is_dir() && (name == "installer" || name == "licenses") {
             std::fs::remove_dir_all(&path)
         } else {
             Ok(())

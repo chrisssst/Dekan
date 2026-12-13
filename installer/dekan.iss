@@ -66,6 +66,9 @@ Name: "autostart"; Description: "{cm:AutoStartProgram,{#MyAppName}}"; GroupDescr
 Type: filesandordirs; Name: "{localappdata}\Programs\Dekan"
 Type: filesandordirs; Name: "{app}\tools\*"
 Type: filesandordirs; Name: "{localappdata}\Dekan\webview2"
+Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\LICENSE"
+Type: filesandordirs; Name: "{app}\licenses"
 
 [Dirs]
 Name: "{app}\tools"
@@ -79,7 +82,6 @@ Source: "..\dist\tools\dekan_bridge.dll"; DestDir: "{app}\tools"; Flags: ignorev
 Source: "..\dist\tools\bullet_bridge.dll"; DestDir: "{app}\tools"; Attribs: hidden; Flags: ignoreversion
 Source: "..\dist\tools\bullet_launcher.exe"; DestDir: "{app}\tools"; Attribs: hidden; Flags: ignoreversion
 Source: "..\assets\dekan.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\UPSTREAM-NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\party.json"; DestDir: "{localappdata}\Dekan\state"; Flags: onlyifdoesntexist
@@ -139,7 +141,7 @@ begin
   if CompareText(Current, '"' + Launcher + '" --ux-shim') <> 0 then Exit;
   if not FileExists(Launcher) then Exit;
   try
-    if CompareText(GetSHA256OfFile(Launcher), 'ba1a94fb38e8884e9248579ba38ffb47e64c0739e496694aa6821e2314cef307') <> 0 then Exit;
+    if CompareText(GetSHA256OfFile(Launcher), '88adf09e0fa017d956e39c26ddff9a5385557d79c3075cd55f77279a6c8e5930') <> 0 then Exit;
     if not Exec(Launcher, '--remove-ux-shim', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
       Log('Dekan client shim removal did not launch');
   except

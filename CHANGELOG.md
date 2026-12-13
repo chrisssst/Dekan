@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5
+
+- Integrate the supplied Bullet 1.20 source changes and its updated native bridge/launcher.
+- Replace every launcher icon group with the existing Dekan artwork and refresh native integrity pins.
+- Preserve native party acceptance when its invitation closes, and remember accepted rooms for reconnects.
+- Display RuneForge preview images in the native Explore panel, with a Dekan fallback for unavailable images.
+- Keep the Explore search button inside the panel in both languages.
+- Consolidate Dekan and upstream MIT notices in THIRD-PARTY-NOTICES.md; stop shipping separate LICENSE files and clean legacy licenses during upgrades.
+- Retain Dekan themes, Turkish/English, encrypted party relay, Discord presence, OAuth and release configuration.
+
 ## 2.4
 
 - Integrate the supplied 1.19 application baseline and interface.

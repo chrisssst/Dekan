@@ -1,9 +1,9 @@
 <p align="center"><img src="assets/dekan.png" width="96" alt="Dekan"></p>
 
-# Dekan 2.4
+# Dekan 2.5
 
 Dekan is a Windows x64 League of Legends skin selector and custom mod manager.
-Version 2.4 integrates the maintainer-supplied Bullet 1.19 source while keeping
+Version 2.4 integrates the maintainer-supplied Bullet 1.20 source while keeping
 Dekan branding, Turkish and English, the three Dekan themes, Dekan party service
 and the existing Discord Rich Presence integration.
 
