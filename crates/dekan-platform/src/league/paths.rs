@@ -5,6 +5,8 @@ use tracing::debug;
 
 use crate::error::PlatformError;
 
+pub use super::game_choice::{init_game_dir_choice, save_game_dir_choice};
+
 pub fn install_dir() -> Result<PathBuf, PlatformError> {
     if let Ok(base) = std::env::var("PROGRAMFILES") {
         return Ok(PathBuf::from(base).join("Dekan"));
@@ -222,6 +224,10 @@ pub fn discover_game_dir_with_source() -> Option<(PathBuf, &'static str)> {
                 install.display()
             )),
         }
+    }
+    if let Some(dir) = super::game_choice::chosen_game_dir().filter(|d| is_valid_game_dir(d)) {
+        clear_miss();
+        return Some((dir, "user_choice"));
     }
     remember_miss(&notes.join("; "));
     None

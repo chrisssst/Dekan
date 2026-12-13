@@ -49,6 +49,19 @@ jobs:
       - name: Quality gate (cargo xtask check)
         run: cargo xtask check
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Dekan release preservation contract
+        run: node tests/release-contract.cjs
+
+      - name: Native client UI regression tests
+        working-directory: tests/native-client
+        run: |
+          npm exec --yes --package=pnpm@11.25.0 -- pnpm install --frozen-lockfile --ignore-scripts
+          node ui.mjs
+
       - name: Save cargo registry & build
         if: github.event_name == 'push' && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -63,8 +76,6 @@ jobs:
     name: Release build
     runs-on: windows-latest
     timeout-minutes: 45
-    env:
-      DEKAN_GITHUB_CLIENT_ID: ${{ vars.DEKAN_GITHUB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,27 +96,9 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo2-release-
 
       - name: Release binary as shipped (cargo xtask package)
+        env:
+          DEKAN_LTK_DIR: none
         run: cargo xtask package
-
-      - name: Ensure Inno Setup 6
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
-
-      - name: Build installer for testing
-        run: cargo xtask installer --prebuilt
-
-      - name: Upload Windows test installer
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dekan-windows-test-${{ github.sha }}
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            dist/dekan.exe
-            dist/installer/Dekan-Setup-*-x64.exe
-            dist/SHA256SUMS
 
       - name: Executable metadata and manifest
         shell: pwsh
@@ -118,13 +111,12 @@ jobs:
           }
           $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $exe))
           $text = [System.Text.Encoding]::UTF8.GetString($bytes)
-          if ($text -notmatch 'requestedExecutionLevel level="asInvoker"') { Write-Error 'asInvoker manifest missing'; exit 1 }
-          if ($text -match 'requireAdministrator') { Write-Error 'the executable requests elevation'; exit 1 }
+          if ($text -notmatch 'requestedExecutionLevel level="requireAdministrator"') { Write-Error 'requireAdministrator manifest missing'; exit 1 }
           if ($text -match 'VCRUNTIME140') { Write-Error 'the C runtime is not linked statically'; exit 1 }
           if ($text.Contains($env:USERPROFILE) -or $text.Contains($env:GITHUB_WORKSPACE)) { Write-Error 'build machine paths are embedded'; exit 1 }
           $pe = [BitConverter]::ToInt32($bytes, 0x3C)
           if ([BitConverter]::ToUInt32($bytes, $pe + 24 + 64) -eq 0) { Write-Error 'the PE checksum is not set'; exit 1 }
-          Write-Output "OK: $($info.ProductName) $($info.ProductVersion) by $($info.CompanyName), runs as invoker"
+          Write-Output "OK: $($info.ProductName) $($info.ProductVersion) by $($info.CompanyName), requests elevation on launch"
 
       - name: Save cargo registry & build
         if: github.event_name == 'push' && steps.cargo-cache.outputs.cache-hit != 'true'
@@ -150,8 +142,27 @@ jobs:
         with:
           tool: cargo-deny@0.20.2
 
+      - name: Restore the advisory database
+        id: advisory-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/advisory-dbs
+            ~/.cargo/registry/index
+          key: ${{ runner.os }}-advisory1-${{ hashFiles('deny.toml', '**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-advisory1-
+
       - name: cargo deny check
         run: cargo deny check
+
+      - name: Save the advisory database
+        if: github.event_name == 'push' && steps.advisory-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/advisory-dbs
+            ~/.cargo/registry/index
+          key: ${{ steps.advisory-cache.outputs.cache-primary-key }}
 
   relay-worker:
     name: Relay worker typecheck
@@ -193,10 +204,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  pr-source:
+    name: Pull request source
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only dev opens pull requests to main
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+              echo "::error::Pull requests to main come only from dev; retarget this one to dev"
+              exit 1
+            fi
+          fi
+
   ci-ok:
     name: CI OK
     if: always()
-    needs: [check, release-build, deny, relay-worker, workflow-lint]
+    needs: [check, release-build, deny, relay-worker, workflow-lint, pr-source]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

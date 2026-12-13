@@ -4,6 +4,10 @@ Project automation, run through Cargo: `cargo xtask <command>`. Nothing here shi
 
 ## Everyday commands
 
+`cargo xtask check --local` runs the deterministic local gate while explicitly
+excluding only the public live relay probe. The default check and release workflow
+retain that probe. Its result is recorded separately when local network access is limited.
+
 | Command | What it does |
 | --- | --- |
 | `check` | The error-handling sweep, the comment check, the file size check (no code file over 400 lines, no folder over 5 code files, tests included), formatting, clippy with warnings as errors and the full test suite |

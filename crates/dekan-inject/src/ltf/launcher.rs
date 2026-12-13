@@ -13,7 +13,7 @@ pub const BRIDGE_DLL_NAME: &str = "dekan_bridge.dll";
 pub const DEFAULT_WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MIN_MANAGER_VERSION: (u16, u16, u16) = (1, 33, 0);
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManagerInstallState {
     Ready {
         path: PathBuf,
@@ -72,7 +72,7 @@ pub async fn ensure_bridge_running(
     timeout: Duration,
 ) -> Result<BridgeClient, InjectError> {
     let (launcher_exe, bridge_dll) = find_launcher_tools(tools_dirs).ok_or_else(|| {
-        InjectError::Process("Dekan bridge tools are missing; reinstall Dekan 2.3".into())
+        InjectError::Process("Dekan bridge tools are missing; reinstall Dekan 2.4".into())
     })?;
     let tools_dir = launcher_exe
         .parent()

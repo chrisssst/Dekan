@@ -98,8 +98,15 @@ mod tests {
 
     #[test]
     fn a_local_folder_resolves_to_its_volume_device_without_the_trailing_separator() {
-        let dir = std::env::temp_dir();
-        let device = volume_device(&dir).expect("temp folder is on a mounted volume");
+        let dir = if volume_device(&std::env::temp_dir()).is_some() {
+            std::env::temp_dir()
+        } else {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf))
+                .expect("mounted executable folder")
+        };
+        let device = volume_device(&dir).expect("folder is on a mounted volume");
         assert!(device.starts_with(r"\\?\Volume{"), "{device}");
         assert!(device.ends_with('}'), "{device}");
 

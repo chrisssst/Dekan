@@ -6,20 +6,22 @@ fn facts() -> Facts {
         status: "s".into(),
         party_line: "p".into(),
         in_room: false,
+        party_members: Vec::new(),
         auto_accept: false,
         injection: true,
         random_skin: true,
         light_loading: true,
         in_client_ui: false,
         autostart: false,
+        reduce_motion: false,
+        notifications: true,
         tools_present: true,
-        manager: ManagerStatus::Ready {
-            version: Some("1.33.0".into()),
-        },
         game_found: true,
         lcu_connected: true,
         elevated: false,
+        league_elevated: false,
         update: None,
+        ltk_update: None,
         custom_mods: None,
         stats: dekan_platform::panel::PanelStats::default(),
         repair: dekan_platform::panel::PanelRepair::default(),
@@ -196,7 +198,6 @@ fn test_missing_pieces_are_reported() {
     let snap = snapshot(
         &Facts {
             tools_present: false,
-            manager: ManagerStatus::Missing,
             game_found: false,
             lcu_connected: false,
             ..facts()
@@ -205,27 +206,23 @@ fn test_missing_pieces_are_reported() {
     );
     let details: Vec<&str> = snap.checks.iter().map(|c| c.detail.as_str()).collect();
     assert!(details.contains(&text.detail_injector_missing));
-    assert!(details.contains(&text.detail_manager_missing));
     assert!(details.contains(&text.detail_game_missing));
     assert!(details.contains(&text.detail_client_waiting));
+}
 
-    let outdated = snapshot(
-        &Facts {
-            manager: ManagerStatus::Outdated {
-                found: "1.29.0".into(),
-                required: "1.33.0".into(),
-            },
-            ..facts()
-        },
-        text,
-    );
-    let row = outdated
-        .checks
-        .into_iter()
-        .find(|c| c.label == text.check_manager)
-        .expect("manager check row");
-    assert!(!row.ok);
-    assert!(row.detail.contains("1.29.0") && row.detail.contains("1.33.0"));
+#[test]
+fn test_the_optional_ltk_manager_is_never_a_failing_check() {
+    for lang in Language::ALL {
+        let text = lang.text();
+        let snap = snapshot(&facts(), text);
+        assert!(snap.checks.iter().all(|c| c.ok), "{lang:?}");
+        assert!(
+            snap.checks
+                .iter()
+                .all(|c| !c.label.contains("LTK") && !c.detail.contains("LTK")),
+            "{lang:?}: the LTK Manager is optional and has no check row"
+        );
+    }
 }
 
 #[test]
@@ -318,5 +315,41 @@ fn test_repair_feedback_formatting_covers_all_languages_and_outcomes() {
         );
         assert!(!partial_ok);
         assert!(partial_msg.contains("overlay: busy") && !partial_msg.contains('{'));
+    }
+}
+
+#[test]
+fn test_newer_ltk_manager_version_is_shown_on_home() {
+    let text = Language::Turkish.text();
+    let snap = snapshot(
+        &Facts {
+            ltk_update: Some(("1.33.0".into(), "1.34".into())),
+            ..facts()
+        },
+        text,
+    );
+    let line = snap.ltk_update_line.expect("ltk update banner");
+    assert!(line.contains("1.34") && line.contains("1.33.0") && !line.contains('{'));
+}
+
+#[test]
+fn test_elevated_league_client_marks_privileges_check_failed() {
+    for lang in [Language::Turkish, Language::English] {
+        let text = lang.text();
+        let snap = snapshot(
+            &Facts {
+                elevated: true,
+                league_elevated: true,
+                ..facts()
+            },
+            text,
+        );
+        let row = snap
+            .checks
+            .into_iter()
+            .find(|c| c.label == text.check_privileges)
+            .expect("privileges row");
+        assert!(!row.ok);
+        assert_eq!(row.detail, text.detail_league_elevated);
     }
 }

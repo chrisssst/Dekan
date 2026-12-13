@@ -58,6 +58,7 @@ impl InjectionTrigger {
         &self,
         pending: Option<ArmRequest>,
         armed: &mut Option<ArmedPatcher>,
+        exclude: HashSet<ProcessInstance>,
     ) -> Option<Arming<'_>> {
         let request = pending?;
         if armed
@@ -83,11 +84,15 @@ impl InjectionTrigger {
         }
         Some(Arming {
             key: request.key(),
-            task: Box::pin(self.arm_patcher(request)),
+            task: Box::pin(self.arm_patcher(request, exclude)),
         })
     }
 
-    pub(crate) async fn arm_patcher(&self, request: ArmRequest) -> Option<ArmedPatcher> {
+    pub(crate) async fn arm_patcher(
+        &self,
+        request: ArmRequest,
+        exclude: HashSet<ProcessInstance>,
+    ) -> Option<ArmedPatcher> {
         let key = request.key();
         let ArmKey {
             champ_id,
@@ -107,6 +112,10 @@ impl InjectionTrigger {
             "Preparing the overlay for the chosen skin and mods, before the game starts"
         );
 
+        let custom_skin_here = entry_id.is_none()
+            && !is_classic(champ_id)
+            && !lobby
+            && self.state_rx.borrow().mods.skin.contains_key(&champ_id);
         let registration = async {
             match entry_id {
                 Some(_) if is_classic(champ_id) => None,
@@ -123,21 +132,19 @@ impl InjectionTrigger {
                     None
                 }
                 Some(entry_id) => self.register_in_champ_select(champ_id, entry_id).await,
+                None if custom_skin_here
+                    && self.state_rx.borrow().phase != GamePhase::Reconnect =>
+                {
+                    self.register_in_champ_select(champ_id, champ_id * 1000)
+                        .await
+                }
                 None => None,
             }
         };
-        let (armed, lcu_skin) = tokio::join!(self.build_and_arm(key), registration);
+        let (armed, lcu_skin) = tokio::join!(self.build_and_arm(key, &exclude), registration);
         let (overlay, build) = armed?;
 
-        let game_already_running = match ProcessFinder::find_any_process(
-            &dekan_platform::game_version::GAME_EXES,
-        ) {
-            Ok(found) => found.is_some(),
-            Err(e) => {
-                warn!(error = %e, "The game process could not be looked up; assuming it is not running yet");
-                false
-            }
-        };
+        let game_already_running = dekan_inject::pipeline::find_new_game(&exclude).is_some();
         if game_already_running {
             warn!(
                 champ_id,
@@ -165,6 +172,7 @@ impl InjectionTrigger {
     pub(crate) async fn build_and_arm(
         &self,
         key: ArmKey,
+        exclude: &HashSet<ProcessInstance>,
     ) -> Option<(
         dekan_inject::overlay_process::OverlayProcess,
         dekan_inject::pipeline::OverlayBuild,
@@ -177,7 +185,7 @@ impl InjectionTrigger {
         let pipeline =
             InjectionPipeline::new(self.pipeline_config(game_dir), Some(self.state_tx.clone()));
 
-        match pipeline.arm(&mods).await {
+        match pipeline.arm_excluding(&mods, exclude).await {
             Ok(armed) => Some(armed),
             Err(e) => {
                 warn!(
@@ -246,7 +254,11 @@ impl InjectionTrigger {
     ) -> Option<u32> {
         let client = self.lcu_client().await?;
 
-        let owned = match client.get_owned_skin_ids().await {
+        let (owned_res, parent) = tokio::join!(
+            client.get_owned_skin_ids(),
+            parent_skin(&client, champ_id, entry_id)
+        );
+        let owned = match owned_res {
             Ok(owned) => owned,
             Err(e) => {
                 warn!(
@@ -258,7 +270,6 @@ impl InjectionTrigger {
             }
         };
 
-        let parent = parent_skin(&client, champ_id, entry_id).await;
         let skin_id =
             dekan_lcu::skin_registration::skin_to_register(champ_id, entry_id, parent, &owned);
         info!(

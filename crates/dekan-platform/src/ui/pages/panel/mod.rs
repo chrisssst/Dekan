@@ -50,13 +50,17 @@ pub struct PanelSnapshot {
     pub status: String,
     pub party_line: String,
     pub in_room: bool,
+    pub party_members: Vec<String>,
     pub auto_accept: bool,
     pub injection: bool,
     pub random_skin: bool,
     pub light_loading: bool,
     pub in_client_ui: bool,
     pub autostart: bool,
+    pub reduce_motion: bool,
+    pub notifications: bool,
     pub update_line: Option<String>,
+    pub ltk_update_line: Option<String>,
     pub checks: Vec<PanelCheck>,
     pub stats: PanelStats,
     pub repair: PanelRepair,
@@ -89,6 +93,10 @@ pub(crate) fn event_for(action: PanelAction) -> TrayEvent {
         PanelAction::ToggleInClientUi => TrayEvent::ToggleInClientUi,
         PanelAction::ToggleAutoAccept => TrayEvent::ToggleAutoAccept,
         PanelAction::ToggleAutostart => TrayEvent::ToggleAutostart,
+        PanelAction::ToggleReduceMotion => TrayEvent::ToggleReduceMotion,
+        PanelAction::ToggleNotifications => TrayEvent::ToggleNotifications,
+        PanelAction::ResetDefaults => TrayEvent::ResetDefaults,
+        PanelAction::ResetStats => TrayEvent::ResetStats,
         PanelAction::PartyCreate => TrayEvent::PartyCreate,
         PanelAction::PartyJoin => TrayEvent::PartyJoin,
         PanelAction::PartyLeave => TrayEvent::PartyLeave,
@@ -97,10 +105,12 @@ pub(crate) fn event_for(action: PanelAction) -> TrayEvent {
         PanelAction::OpenTools => TrayEvent::OpenTools,
         PanelAction::OpenLogs => TrayEvent::OpenLogs,
         PanelAction::OpenRelease => TrayEvent::OpenRelease,
+        PanelAction::OpenLtkRelease => TrayEvent::OpenLtkRelease,
         PanelAction::MarkProblem => TrayEvent::MarkProblem,
         PanelAction::ExportDiagnostics => TrayEvent::ExportDiagnostics,
         PanelAction::RepairSkins => TrayEvent::RepairSkins,
         PanelAction::RepairClient => TrayEvent::RepairClient,
+        PanelAction::PickLtkManager => TrayEvent::PickLtkManager,
         PanelAction::OpenProject => TrayEvent::OpenProject,
         PanelAction::About => TrayEvent::About,
         PanelAction::Quit => TrayEvent::Quit,
@@ -114,10 +124,6 @@ pub(crate) fn labels(text: &crate::i18n::Text) -> PanelLabels {
         tab_options: text.panel_section_options.into(),
         tab_party: text.panel_tab_party.into(),
         tab_help: text.panel_tab_help.into(),
-        theme: text.panel_theme.into(),
-        theme_classic: text.panel_theme_classic.into(),
-        theme_crimson: text.panel_theme_crimson.into(),
-        theme_obsidian: text.panel_theme_obsidian.into(),
         section_folders: text.menu_group_folders.into(),
         section_diagnostics: text.panel_section_diagnostics.into(),
         all_clear: text.panel_all_clear.into(),
@@ -128,12 +134,13 @@ pub(crate) fn labels(text: &crate::i18n::Text) -> PanelLabels {
         injection_hint: text.panel_injection_hint.into(),
         random_skin: text.menu_random_skin.into(),
         random_skin_hint: text.panel_random_skin_hint.into(),
-        mode_title: text.panel_mode_title.into(),
-        mode_window: text.panel_mode_window.into(),
-        in_client_ui: text.menu_in_client_ui.into(),
-        in_client_ui_hint: text.panel_in_client_ui_hint.into(),
         light_loading: text.menu_light_loading.into(),
         light_loading_hint: text.panel_light_loading_hint.into(),
+        in_client_ui: text.menu_in_client_ui.into(),
+        in_client_ui_hint: text.panel_in_client_ui_hint.into(),
+        mode_title: text.panel_mode_title.into(),
+        mode_window: text.panel_mode_window.into(),
+        mode_client: text.panel_mode_client.into(),
         auto_accept: text.menu_auto_accept.into(),
         autostart: text.menu_autostart.into(),
         party_create: text.menu_party_create.into(),
@@ -148,6 +155,7 @@ pub(crate) fn labels(text: &crate::i18n::Text) -> PanelLabels {
         project_star_hint: text.panel_project_star_hint.into(),
         quit: text.menu_quit.into(),
         update_download: text.panel_update_download.into(),
+        ltk_update_download: text.ltk_update_download.into(),
         mark_problem: text.panel_mark_problem.into(),
         mark_problem_hint: text.panel_mark_problem_hint.into(),
         export_diagnostics: text.panel_export_diagnostics.into(),
@@ -159,6 +167,23 @@ pub(crate) fn labels(text: &crate::i18n::Text) -> PanelLabels {
         stats_games: text.panel_stats_games.into(),
         stats_wins_short: text.panel_stats_wins_short.into(),
         stats_losses_short: text.panel_stats_losses_short.into(),
+        stats_reset: text.panel_stats_reset.into(),
+        party_online: text.panel_party_online.into(),
+        language_label: text.panel_language_label.into(),
+        theme: text.panel_theme.into(),
+        theme_classic: text.panel_theme_classic.into(),
+        theme_crimson: text.panel_theme_crimson.into(),
+        theme_obsidian: text.panel_theme_obsidian.into(),
+        pick_ltk: text.panel_pick_ltk.into(),
+        reduce_motion: text.menu_reduce_motion.into(),
+        reduce_motion_hint: text.panel_reduce_motion_hint.into(),
+        notifications: text.menu_notifications.into(),
+        notifications_hint: text.panel_notifications_hint.into(),
+        section_match: text.panel_section_match.into(),
+        section_interface: text.panel_section_interface.into(),
+        reset_defaults: text.panel_reset_defaults.into(),
+        copy_error: text.panel_copy_error.into(),
+        copied: text.star_gate_copied.into(),
     }
 }
 
@@ -166,23 +191,39 @@ pub(crate) fn follow_language(
     window: &ControlPanel,
     shown: &std::cell::Cell<Option<crate::i18n::Language>>,
     active: crate::i18n::Language,
-) {
+) -> bool {
     if shown.replace(Some(active)) != Some(active) {
+        window.set_lang_code(active.code().into());
         window.set_labels(labels(active.text()));
+        return true;
     }
+    false
 }
 
 pub(crate) fn render(window: &ControlPanel, state: &PanelSnapshot) {
+    super::themes::apply(crate::preferences::theme_mode());
     window.set_status(state.status.as_str().into());
     window.set_party_line(state.party_line.as_str().into());
     window.set_in_room(state.in_room);
+    let members: Vec<slint::SharedString> = state
+        .party_members
+        .iter()
+        .map(|m| m.as_str().into())
+        .collect();
+    window.set_party_members(ModelRc::new(VecModel::from(members)));
     window.set_injection(state.injection);
     window.set_random_skin(state.random_skin);
     window.set_light_loading(state.light_loading);
     window.set_in_client_ui(state.in_client_ui);
     window.set_auto_accept(state.auto_accept);
     window.set_autostart(state.autostart);
+    window.set_reduce_motion(state.reduce_motion);
+    window.set_notifications(state.notifications);
+    window
+        .global::<Theme>()
+        .set_reduced_motion(state.reduce_motion);
     window.set_update_line(state.update_line.as_deref().unwrap_or_default().into());
+    window.set_ltk_update_line(state.ltk_update_line.as_deref().unwrap_or_default().into());
     let failing = state.checks.iter().filter(|check| !check.ok).count();
     window.set_attention(i32::try_from(failing).unwrap_or(i32::MAX));
     let checks: Vec<PanelCheckRow> = state
@@ -259,20 +300,8 @@ fn open(links: PanelLinks) {
         }
     };
     super::themes::follow(&window, |window, mode| {
-        window.global::<Theme>().set_mode(mode)
+        window.global::<super::views::Theme>().set_mode(mode)
     });
-
-    window.on_theme_changed(move |mode| {
-        let mode = match crate::preferences::set_theme_mode(mode) {
-            Ok(mode) => mode,
-            Err(e) => {
-                warn!(error = %e, "Could not save the selected theme");
-                crate::preferences::theme_mode()
-            }
-        };
-        super::themes::apply(mode);
-    });
-
     runtime::repaint_on_expose(&window, |w| w.set_expose_flip(!w.get_expose_flip()));
 
     let last = std::rc::Rc::new(RefCell::new(None::<PanelSnapshot>));
@@ -283,7 +312,9 @@ fn open(links: PanelLinks) {
         let last = last.clone();
         move || {
             let Some(window) = weak.upgrade() else { return };
-            follow_language(&window, &language, crate::i18n::active_language());
+            if follow_language(&window, &language, crate::i18n::active_language()) {
+                *last.borrow_mut() = None;
+            }
             let state = snapshot();
             if last.borrow().as_ref() != Some(&state) {
                 render(&window, &state);
@@ -292,6 +323,29 @@ fn open(links: PanelLinks) {
         }
     });
     refresh();
+
+    let after_lang = refresh.clone();
+    window.on_select_language(move |code| {
+        if let Some(lang) = crate::i18n::Language::from_code(code.as_str()) {
+            crate::i18n::set_user_language(lang);
+            after_lang();
+        }
+    });
+    window.on_theme_changed(move |mode| {
+        let mode = match crate::preferences::set_theme_mode(mode) {
+            Ok(mode) => mode,
+            Err(e) => {
+                warn!(error = %e, "Could not save the selected theme");
+                crate::preferences::theme_mode()
+            }
+        };
+        super::themes::apply(mode);
+    });
+    window.on_copy_text(|text| {
+        if let Err(e) = crate::clipboard::set_text(text.as_str()) {
+            warn!(error = %e, "Could not copy panel diagnostic text");
+        }
+    });
 
     let events = links.events.clone();
     let after_action = refresh.clone();
@@ -343,6 +397,3 @@ mod tests;
 
 #[cfg(test)]
 mod theme_tests;
-
-#[cfg(test)]
-mod mode_tests;

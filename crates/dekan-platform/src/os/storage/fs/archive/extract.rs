@@ -9,7 +9,31 @@ use crate::error::PlatformError;
 use crate::os::storage::fs::path_units;
 
 #[cfg(windows)]
-fn open_pinned_root(dest_dir: &Path, canonical_dest: &Path) -> Result<File, PlatformError> {
+fn resolve_handle_path(file: &File) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_NAME_NORMALIZED, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW,
+        VOLUME_NAME_DOS, VOLUME_NAME_NT,
+    };
+
+    let handle = HANDLE(file.as_raw_handle() as _);
+    let mut buffer = [0u16; 1024];
+    for volume_flag in [VOLUME_NAME_DOS, VOLUME_NAME_NT] {
+        let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | volume_flag.0);
+        let len = unsafe { GetFinalPathNameByHandleW(handle, &mut buffer, flags) };
+        if len > 0 && (len as usize) < buffer.len() {
+            return Some(std::path::PathBuf::from(std::ffi::OsString::from_wide(
+                &buffer[..len as usize],
+            )));
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn open_pinned_root(dest_dir: &Path) -> Result<(File, std::path::PathBuf), PlatformError> {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
     const FILE_SHARE_READ: u32 = 0x0000_0001;
@@ -29,44 +53,41 @@ fn open_pinned_root(dest_dir: &Path, canonical_dest: &Path) -> Result<File, Plat
             ),
             source,
         })?;
-    verify_handle_within_root(&root_file, canonical_dest)?;
-    Ok(root_file)
+    let canonical_dest = resolve_handle_path(&root_file).ok_or_else(|| {
+        PlatformError::Security(format!(
+            "could not resolve final path of destination directory '{}'",
+            dest_dir.display()
+        ))
+    })?;
+    Ok((root_file, canonical_dest))
 }
 
 #[cfg(not(windows))]
-fn open_pinned_root(dest_dir: &Path, _canonical_dest: &Path) -> Result<File, PlatformError> {
-    File::open(dest_dir).map_err(|source| PlatformError::Io {
+fn open_pinned_root(dest_dir: &Path) -> Result<(File, std::path::PathBuf), PlatformError> {
+    let canonical_dest = dest_dir.canonicalize().map_err(|e| PlatformError::Io {
+        context: format!(
+            "failed to canonicalize destination directory '{}'",
+            dest_dir.display()
+        ),
+        source: e,
+    })?;
+    let root_file = File::open(dest_dir).map_err(|source| PlatformError::Io {
         context: format!(
             "failed to open destination directory '{}'",
             dest_dir.display()
         ),
         source,
-    })
+    })?;
+    Ok((root_file, canonical_dest))
 }
 
 #[cfg(windows)]
 fn verify_handle_within_root(file: &File, canonical_dest: &Path) -> Result<(), PlatformError> {
-    use std::os::windows::ffi::OsStringExt;
-    use std::os::windows::io::AsRawHandle;
-    use std::path::PathBuf;
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Storage::FileSystem::{
-        FILE_NAME_NORMALIZED, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW,
-        VOLUME_NAME_DOS,
-    };
-
-    let handle = HANDLE(file.as_raw_handle() as _);
-    let mut buffer = [0u16; 1024];
-    let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_DOS.0);
-    let len = unsafe { GetFinalPathNameByHandleW(handle, &mut buffer, flags) };
-    if len == 0 || len as usize >= buffer.len() {
-        return Err(PlatformError::Security(
+    let final_path = resolve_handle_path(file).ok_or_else(|| {
+        PlatformError::Security(
             "could not resolve final path of created file to verify reparse point safety".into(),
-        ));
-    }
-    let final_os_str = std::ffi::OsString::from_wide(&buffer[..len as usize]);
-    let final_path = PathBuf::from(final_os_str);
-
+        )
+    })?;
     if !final_path.starts_with(canonical_dest) {
         return Err(PlatformError::Security(format!(
             "created file '{}' escaped destination root '{}' via reparse point (TOCTOU violation)",
@@ -138,14 +159,7 @@ pub fn safe_extract_zip<R: Read + Seek>(
         })?;
     }
 
-    let canonical_dest = dest_dir.canonicalize().map_err(|e| PlatformError::Io {
-        context: format!(
-            "failed to canonicalize destination directory '{}'",
-            dest_dir.display()
-        ),
-        source: e,
-    })?;
-    let pinned_root = open_pinned_root(dest_dir, &canonical_dest)?;
+    let (pinned_root, canonical_dest) = open_pinned_root(dest_dir)?;
 
     let mut archive = ZipArchive::new(reader)?;
 

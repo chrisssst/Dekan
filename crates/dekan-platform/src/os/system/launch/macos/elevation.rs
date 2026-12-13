@@ -129,6 +129,26 @@ pub fn is_elevated() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+#[must_use]
+pub fn is_process_elevated(_pid: u32) -> Option<bool> {
+    Some(false)
+}
+
+pub fn clear_riot_runas_compat_flags() -> usize {
+    0
+}
+
+pub fn spawn_unelevated(exe: &Path, args: &[&str]) -> Result<(), PlatformError> {
+    Command::new(exe)
+        .args(args)
+        .spawn()
+        .map(|_| ())
+        .map_err(|source| PlatformError::Io {
+            context: format!("spawning {}", exe.display()),
+            source,
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

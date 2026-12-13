@@ -15,23 +15,69 @@ pub fn injector_unusable(paths: &trigger::ResolvedPaths) -> bool {
     #[cfg(not(target_os = "macos"))]
     {
         use dekan_app::startup::{InjectorRefusal, injector_refusal};
+        use dekan_inject::provider::{ProviderKind, ProviderSelectionContext, ProviderSelector};
 
         let text = dekan_platform::i18n::text();
+        let mut tools_dirs = dekan_platform::paths::tools_dir_candidates(&paths.overlay_dir);
+        if !tools_dirs.contains(&paths.tools_dir) {
+            tools_dirs.insert(0, paths.tools_dir.clone());
+        }
+        let selection = ProviderSelector::resolve(&ProviderSelectionContext::discover(
+            tools_dirs,
+            paths.game_dir.clone(),
+        ));
+        if let Some(chosen) = selection.chosen {
+            info!(
+                provider = chosen.name,
+                kind = ?chosen.kind,
+                host = ?chosen.host_exe,
+                dll = ?chosen.dll_path,
+                dekan_version = %dekan_platform::version::display_version(),
+                "Injection provider accepted at startup"
+            );
+            if chosen.kind == ProviderKind::Ltf {
+                warn_if_manager_outdated(text);
+            }
+            if chosen.kind == ProviderKind::OnDisk {
+                let dirty = dekan_inject::wadalign::scan_unrestored(&paths.game_dir);
+                if !dirty.is_empty() {
+                    warn!(
+                        files = dirty.len(),
+                        "on-disk WAD patches from a previous session detected; restoring game WADs"
+                    );
+                    match dekan_inject::wadalign::restore_from_disk(&paths.game_dir) {
+                        Ok(n) => info!(
+                            restored = n,
+                            "previous-session WAD patches restored at startup"
+                        ),
+                        Err(e) => {
+                            warn!(error = %e, "could not restore previous-session WAD patches; manual recovery may be needed")
+                        }
+                    }
+                }
+            }
+            let _ = dekan_app::control_panel::de_elevate_riot_client(false); // ignore-ok: startup background Riot de-elevation count is informational
+            return false;
+        }
+
         let (title, body) = match injector_refusal(&paths.native_host_exe, &paths.native_dll_path) {
             None => {
                 info!(
                     host = %paths.native_host_exe.display(),
                     dll = %paths.native_dll_path.display(),
+                    diagnostics = %selection.summary(),
                     dekan_version = %dekan_platform::version::display_version(),
                     "Native engine found and accepted"
                 );
                 warn_if_manager_outdated(text);
+                let _ = dekan_app::control_panel::de_elevate_riot_client(false); // ignore-ok: startup background Riot de-elevation count is informational
                 return false;
             }
             Some(InjectorRefusal::Missing) => {
                 warn!(
                     tools = %paths.tools_dir.display(),
-                    "Dekan stopped at startup: the native engine is missing from the tools folder"
+                    diagnostics = %selection.summary(),
+                    "Dekan stopped at startup: no usable injection provider was found"
                 );
                 (text.missing_tools_title, text.missing_tools_body)
             }

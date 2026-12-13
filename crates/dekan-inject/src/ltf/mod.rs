@@ -1,3 +1,8 @@
+pub const IS_LINKED: bool = true;
+
+mod lifecycle;
+pub use lifecycle::{prewarm_custom_mods, shutdown_bridge};
+
 pub mod client;
 pub mod discovery;
 pub mod launcher;

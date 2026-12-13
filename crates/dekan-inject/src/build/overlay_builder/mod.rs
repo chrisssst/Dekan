@@ -63,6 +63,7 @@ pub use game_index::{
     ReadAhead, get_or_index_game, persist_game_index_in, prewarm_game_index, read_wads_ahead,
 };
 use mods::*;
+pub use mods::{OverlayEntry, plan_entries};
 use report::*;
 use store::*;
 
@@ -82,13 +83,14 @@ struct OverlayWad {
     writer: WadWriter,
 }
 
-pub fn build(
+type Planned = (Arc<GameIndexMap>, BTreeMap<String, OverlayWad>, u128);
+
+fn plan(
     game_dir: &Path,
     mods_dir: &Path,
-    overlay_dir: &Path,
     mods: &[String],
     cancel: &AtomicBool,
-) -> Result<NativeBuild, InjectError> {
+) -> Result<Planned, InjectError> {
     let started = Instant::now();
     let cancelled = || cancel.load(Ordering::Relaxed);
     let stop = || InjectError::Cancelled;
@@ -175,6 +177,21 @@ pub fn build(
             "Mod entries identical to the game were dropped as no-ops (H3, #165)"
         );
     }
+
+    Ok((game, overlay, started.elapsed().as_millis().max(indexed_ms)))
+}
+
+pub fn build(
+    game_dir: &Path,
+    mods_dir: &Path,
+    overlay_dir: &Path,
+    mods: &[String],
+    cancel: &AtomicBool,
+) -> Result<NativeBuild, InjectError> {
+    let started = Instant::now();
+    let (game, overlay, indexed_ms) = plan(game_dir, mods_dir, mods, cancel)?;
+    let cancelled = || cancel.load(Ordering::Relaxed);
+    let stop = || InjectError::Cancelled;
 
     let base_store = base_store_for(overlay_dir);
     let revision = OVERLAY_BUILDER_REVISION.to_string();
@@ -327,20 +344,6 @@ fn add_overlay_mod(
         }
     }
     Ok(merged)
-}
-
-fn find_by_overlap(
-    game: &BTreeMap<String, GameWad>,
-    entries: &BTreeMap<u64, WriterEntry>,
-) -> Option<String> {
-    let mut best: Option<(&String, usize)> = None;
-    for (name, wad) in game {
-        let count = entries.keys().filter(|hash| wad.contains(**hash)).count();
-        if count > best.map_or(0, |(_, c)| c) {
-            best = Some((name, count));
-        }
-    }
-    best.map(|(name, _)| name.clone())
 }
 
 fn clone_into<'a>(

@@ -66,7 +66,6 @@ impl OverlaySession {
                 "No WAD alias from the client; skin mods outside a champion folder are not offered"
             );
         }
-        self.global_mods_loaded = false;
         self.mod_catalog =
             mods_store::load_mod_catalog(self.mods.roots.clone(), Some(champion_id), alias).await;
 
@@ -97,7 +96,12 @@ impl OverlaySession {
         champion: Option<ChampionId>,
     ) {
         let current = self.state_rx.borrow().mods.clone();
-        let (next, rejected) = self.mod_catalog.apply_request(&current, champion, request);
+        let active_catalog = if champion.is_some() {
+            &self.mod_catalog
+        } else {
+            &self.global_mod_catalog
+        };
+        let (next, rejected) = active_catalog.apply_request(&current, champion, request);
 
         for refused in &rejected {
             warn!(mod_id = %refused.id, reason = refused.reason, "Custom mod selection refused");
@@ -117,19 +121,26 @@ impl OverlaySession {
             set_mod_selection(&self.state_tx, next.clone());
         }
 
-        let custom_now = champion.is_some_and(|c| next.skin.contains_key(&c));
-        let restored_here = self
-            .historic_restored
-            .as_ref()
-            .is_some_and(|restored| Some(restored.champion_id) == champion);
-        if custom_now && restored_here {
-            info!(
-                champion_id = ?champion,
-                "A custom skin was selected; the saved skin restored for this champion is dropped"
-            );
-            self.historic_restored = None;
-            clear_overlay_target(&self.state_tx);
-            self.show_selection(None, None);
+        if champion.is_some_and(|c| next.skin.contains_key(&c)) {
+            let had_target = self
+                .state_rx
+                .borrow()
+                .overlay_target
+                .as_ref()
+                .is_some_and(|t| Some(t.champion_id) == champion);
+            let had_historic = self
+                .historic_restored
+                .as_ref()
+                .is_some_and(|r| Some(r.champion_id) == champion);
+            if had_target || had_historic {
+                info!(
+                    champion_id = ?champion,
+                    "A custom skin was selected; clearing the native skin target for this champion"
+                );
+                self.historic_restored = None;
+                clear_overlay_target(&self.state_tx);
+                self.show_selection(None, None);
+            }
         }
 
         self.controller.set_mod_selection(next.view(champion));
@@ -158,7 +169,10 @@ impl OverlaySession {
                 }));
                 info!("Party: joined lobby sharing from in-client button");
             }
-            OverlayCommand::OpenModsFolder => self.open_mods_folder(),
+            OverlayCommand::OpenModsFolder { category } => {
+                self.global_mods_loaded = false;
+                self.open_mods_folder(category);
+            }
             OverlayCommand::OpenPanel => {
                 if let Some(links) = self.panel_links.clone() {
                     dekan_platform::panel::show_panel(links);
@@ -200,7 +214,73 @@ impl OverlaySession {
                 let alias = catalog.and_then(|c| c.alias.clone());
                 self.start_import(category, catalog_champion, alias, locale.as_deref());
             }
-            other => handle_command(&self.state_tx, other, catalog),
+            OverlayCommand::SearchExplore {
+                query,
+                page,
+                category,
+                sort,
+                champion_id,
+            } => {
+                self.explore.query = query.clone();
+                self.explore.page = page;
+                self.explore.category = category.clone();
+                self.explore.sort = sort.clone().unwrap_or_else(|| "trending".into());
+                self.explore.champion_id = champion_id;
+                self.explore.loading = true;
+                self.explore.error = None;
+                self.pending_explore = Some(Box::pin(mods_store::explore::fetch_runeforge(
+                    query,
+                    page,
+                    category,
+                    sort,
+                    champion_id,
+                )));
+            }
+            OverlayCommand::WatchModDownload {
+                url,
+                category,
+                champion_id,
+                label,
+            } => {
+                let locale = catalog.and_then(|c| c.locale.clone());
+                let alias = catalog.and_then(|c| c.alias.clone());
+                let text = dekan_platform::i18n::Language::for_locale(locale.as_deref()).text();
+                self.explore.watch_status = Some(format!("watching:{label}"));
+                self.pending_import = Some(Box::pin(import::watch_downloads_and_import(
+                    self.mods.own_root.clone(),
+                    category,
+                    champion_id.or(catalog_champion),
+                    alias,
+                    url,
+                    text,
+                )));
+            }
+            OverlayCommand::ImportCelestial => {
+                let (imported, total) = mods_store::explore::import_celestial_local(
+                    &self.mods.own_root,
+                    catalog_champion,
+                );
+                self.global_mods_loaded = false;
+                self.explore.watch_status = Some(if imported > 0 {
+                    format!("celestial_ok:{imported}")
+                } else if total == 0 {
+                    "celestial_none".into()
+                } else {
+                    format!("celestial_dup:{total}")
+                });
+            }
+            OverlayCommand::Select { id } => {
+                if let Some(champ) = catalog_champion
+                    && self.state_rx.borrow().mods.skin.contains_key(&champ)
+                {
+                    let mut next = self.state_rx.borrow().mods.clone();
+                    next.skin.remove(&champ);
+                    mods_store::save_selection(&self.mods.state_dir, &next);
+                    set_mod_selection(&self.state_tx, next.clone());
+                    self.controller.set_mod_selection(next.view(Some(champ)));
+                }
+                handle_command(&self.state_tx, OverlayCommand::Select { id }, catalog);
+            }
         }
     }
 
@@ -219,5 +299,53 @@ impl OverlaySession {
             dekan_core::state::set_selected_skin(&self.state_tx, live.skin_id);
         }
         Some(live.champion_id)
+    }
+
+    pub(super) async fn in_client_catalog_snapshot(
+        &mut self,
+        wanted: bool,
+        use_in_client: bool,
+        phase: GamePhase,
+        catalog: Option<&Catalog>,
+    ) -> Option<Catalog> {
+        if !use_in_client || phase == GamePhase::InProgress {
+            return None;
+        }
+        let party = self.party_view();
+        let explore = self.explore.clone();
+        if let Some(active) = catalog.filter(|_| wanted) {
+            let mut copy = active.clone();
+            copy.mods.available = if active.classic {
+                ModCatalog::default()
+            } else {
+                self.mod_catalog.clone()
+            };
+            copy.mods.selection = self.state_rx.borrow().mods.view(Some(copy.champion_id));
+            copy.party = party;
+            copy.explore = explore;
+            return Some(copy);
+        }
+        if !self.global_mods_loaded {
+            let roots = self.mods.roots.clone();
+            let scanned = tokio::task::spawn_blocking(move || {
+                let mut cat = dekan_core::mods::scan_catalog(&roots, None, &|_| true);
+                cat.skin = dekan_core::mods::scan_all_skin_mods(&roots);
+                cat
+            })
+            .await
+            .unwrap_or_default();
+            self.global_mod_catalog = scanned;
+            self.global_mods_loaded = true;
+        }
+        let selection = self.state_rx.borrow().mods.view(None);
+        Some(Catalog {
+            mods: ModsPanel {
+                available: self.global_mod_catalog.clone(),
+                selection,
+            },
+            party,
+            explore,
+            ..Catalog::default()
+        })
     }
 }

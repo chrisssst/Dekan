@@ -10,9 +10,7 @@ use crate::error::InjectError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatcherSignal {
     Armed,
-
     Hooked,
-
     Failed,
 }
 
@@ -24,7 +22,6 @@ pub(crate) type ShutdownHook = Box<
 
 pub struct OverlayProcess {
     pub(crate) child: Option<Child>,
-
     pub(crate) _stdin: Option<ChildStdin>,
     pub(crate) signals: mpsc::UnboundedReceiver<PatcherSignal>,
     pub(crate) _stdout_reader: Option<tokio::task::JoinHandle<()>>,
@@ -36,6 +33,49 @@ pub struct OverlayProcess {
 const READER_DRAIN: Duration = Duration::from_millis(500);
 
 impl OverlayProcess {
+    #[must_use]
+    pub fn from_subprocess(
+        child: Child,
+        stdin: Option<ChildStdin>,
+        signals: mpsc::UnboundedReceiver<PatcherSignal>,
+        stdout_reader: Option<tokio::task::JoinHandle<()>>,
+        stderr_reader: Option<tokio::task::JoinHandle<()>>,
+    ) -> Self {
+        Self {
+            child: Some(child),
+            _stdin: stdin,
+            signals,
+            _stdout_reader: stdout_reader,
+            _stderr_reader: stderr_reader,
+            hooked: false,
+            shutdown_hook: None,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn from_managed_session(
+        signals: mpsc::UnboundedReceiver<PatcherSignal>,
+        monitor_task: Option<tokio::task::JoinHandle<()>>,
+        shutdown_hook: Option<ShutdownHook>,
+    ) -> Self {
+        Self {
+            child: None,
+            _stdin: None,
+            signals,
+            _stdout_reader: monitor_task,
+            _stderr_reader: None,
+            hooked: false,
+            shutdown_hook,
+        }
+    }
+
+    pub async fn spawn_ltk_standalone_host(
+        host_exe: &Path,
+        overlay_dir: &Path,
+    ) -> Result<Self, InjectError> {
+        ltk_host::spawn_ltk_standalone_host(host_exe, overlay_dir).await
+    }
+
     pub async fn spawn_native_host(
         host_exe: &Path,
         overlay_dir: &Path,
@@ -203,6 +243,7 @@ impl Drop for OverlayProcess {
                 handle.spawn(fut);
             }
         }
+        drop(self._stdin.take());
         if let Some(child) = self.child.as_mut() {
             if let Err(e) = child.start_kill() {
                 debug!(error = %e, "Overlay process already gone at drop");
@@ -217,6 +258,8 @@ impl Drop for OverlayProcess {
     }
 }
 
+pub mod eol;
+pub(crate) mod ltk_host;
 pub(crate) mod native;
 
 #[cfg(test)]

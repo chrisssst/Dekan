@@ -13,7 +13,7 @@ use crate::error::InjectError;
 use crate::overlay_process::{OverlayProcess, PatcherSignal};
 
 pub(super) static LTF_SESSION_LOCK: Mutex<()> = Mutex::const_new(());
-pub(super) static ACTIVE_DEKAN_MODS: Mutex<Vec<String>> = Mutex::const_new(Vec::new());
+pub(crate) static ACTIVE_DEKAN_MODS: Mutex<Vec<String>> = Mutex::const_new(Vec::new());
 
 pub async fn warmup_bridge(tools_dirs: &[PathBuf]) {
     let _lock = LTF_SESSION_LOCK.lock().await;

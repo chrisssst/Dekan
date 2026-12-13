@@ -110,11 +110,19 @@ fn test_first_candidate_folder_wins() {
     let _ = std::fs::remove_dir_all(&second); // ignore-ok: test temp dir teardown
 }
 
+fn without_own_tools() -> ToolsSource {
+    if dekan_inject::provider::discover_standalone_pair(&[]).is_some() {
+        ToolsSource::Own
+    } else {
+        ToolsSource::Missing
+    }
+}
+
 #[test]
 fn test_half_a_toolset_is_not_a_toolset() {
     let partial = tools_fixture("partial", &["dekan_launcher.exe"]);
     let (_, source) = resolve_tools_dir(std::slice::from_ref(&partial));
-    assert_eq!(source, ToolsSource::Missing);
+    assert_eq!(source, without_own_tools());
     let _ = std::fs::remove_dir_all(&partial); // ignore-ok: test temp dir teardown
 }
 
@@ -128,7 +136,7 @@ fn test_the_native_engine_is_the_toolset_and_another_injector_is_not() {
     );
     assert_eq!(
         resolve_tools_dir(std::slice::from_ref(&other)).1,
-        ToolsSource::Missing
+        without_own_tools()
     );
     let _ = std::fs::remove_dir_all(&native); // ignore-ok: test temp dir teardown
     let _ = std::fs::remove_dir_all(&other); // ignore-ok: test temp dir teardown

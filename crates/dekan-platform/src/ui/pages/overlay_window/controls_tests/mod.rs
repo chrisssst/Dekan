@@ -77,7 +77,7 @@ fn tabs_switch_views_clear_the_search_and_the_mods_actions_send_their_commands()
             OverlayCommand::ImportMod {
                 category: ModCategory::Font
             },
-            OverlayCommand::OpenModsFolder,
+            OverlayCommand::OpenModsFolder { category: None },
         ]
     );
     assert_eq!(

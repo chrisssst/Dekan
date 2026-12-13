@@ -152,16 +152,45 @@ impl InjectionTrigger {
 
         match built {
             Ok(Ok(folder)) => {
+                let slots = slots_for(key.classic_slot);
                 info!(
                     champ_id = key.champ_id,
                     regular,
                     skin,
-                    slots = ?slots_for(key.classic_slot),
+                    slots = ?slots,
                     elapsed_ms = started.elapsed().as_millis(),
                     folder = %folder,
                     "Rift Classic mod ready"
                 );
-                Some(vec![folder])
+                let mut mods = vec![folder.clone()];
+                let parent_skin_id = self
+                    .state_rx
+                    .borrow()
+                    .overlay_target
+                    .as_ref()
+                    .filter(|t| t.champion_id == key.champ_id)
+                    .map(|t| t.skin_id);
+                let pick = dekan_classic::loading_name::LoadingNamePick {
+                    mod_folder: self.paths.mods_dir.join(&folder),
+                    skin_id: entry_id,
+                    parent_skin_id,
+                    classic_slots: slots,
+                };
+                let game_dir = self.effective_game_dir(None);
+                let mods_dir = self.paths.mods_dir.clone();
+                if let Ok(Some(loading_mod)) = tokio::task::spawn_blocking(move || {
+                    dekan_classic::loading_name::build_loading_name_mod(
+                        &game_dir,
+                        &mods_dir,
+                        &[pick],
+                        &[],
+                    )
+                })
+                .await
+                {
+                    mods.push(loading_mod);
+                }
+                Some(mods)
             }
             Ok(Err(e)) => {
                 warn!(

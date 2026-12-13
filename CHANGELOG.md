@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4
+
+- Integrate the supplied 1.19 application baseline and interface.
+- Retain Dekan artwork, Classic/Crimson/Obsidian themes and Turkish/English.
+- Preserve Dekan party, Rich Presence, GitHub OAuth and webhook configuration.
+- Package the updated bridge and launcher supplied on 2026-12-13, with matching SHA-256 pins and upstream license notice.
+- Brand the native client navigation, panel header and empty state with Dekan artwork and Turkish/English labels.
+- Keep the native panel available outside champion selection and connect category folders, installed-mod search and Explore to the existing dispatcher.
+- Reuse a recently verified relay address when changing DNS answers disrupt party reconnection.
+- Keep recovery test state separate from the installed user profile.
+
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and
 versions follow [Semantic Versioning](https://semver.org/). Detailed notes for each build are on the
 [Releases](https://github.com/chrisssst/Dekan/releases) page.

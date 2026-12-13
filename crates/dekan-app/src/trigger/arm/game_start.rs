@@ -5,6 +5,7 @@ impl InjectionTrigger {
         &self,
         state: &dekan_core::state::AppState,
         armed: Option<ArmedPatcher>,
+        exclude: &HashSet<ProcessInstance>,
         token: &CancellationToken,
     ) -> Option<dekan_inject::overlay_process::OverlayProcess> {
         let started_at = tokio::time::Instant::now();
@@ -125,7 +126,7 @@ impl InjectionTrigger {
             armed.overlay.shutdown().await;
         }
 
-        self.inject_late(key, started_at, token).await
+        self.inject_late(key, exclude, started_at, token).await
     }
 
     pub(crate) async fn confirm_armed(
@@ -176,6 +177,7 @@ impl InjectionTrigger {
     pub(crate) async fn inject_late(
         &self,
         key: ArmKey,
+        exclude: &HashSet<ProcessInstance>,
         started_at: tokio::time::Instant,
         token: &CancellationToken,
     ) -> Option<dekan_inject::overlay_process::OverlayProcess> {
@@ -193,23 +195,19 @@ impl InjectionTrigger {
         let mods = self.collect_mods(key).await?;
 
         let mut game_pid = None;
-        let mut last_lookup_error: Option<String> = None;
+        let last_lookup_error: Option<String> = None;
         let discovery_started = tokio::time::Instant::now();
         let max_wait = Duration::from_secs(60);
 
         while discovery_started.elapsed() < max_wait && !token.is_cancelled() {
-            let found = tokio::task::spawn_blocking(|| {
-                ProcessFinder::find_any_process(&dekan_platform::game_version::GAME_EXES)
+            let exclude_copy = exclude.clone();
+            let found = tokio::task::spawn_blocking(move || {
+                dekan_inject::pipeline::find_new_game(&exclude_copy).map(|(pid, _)| pid)
             })
             .await;
-            match found {
-                Ok(Ok(Some(pid))) => {
-                    game_pid = Some(pid);
-                    break;
-                }
-                Ok(Ok(None)) => {}
-                Ok(Err(e)) => last_lookup_error = Some(e.to_string()),
-                Err(e) => last_lookup_error = Some(e.to_string()),
+            if let Ok(Some(pid)) = found {
+                game_pid = Some(pid);
+                break;
             }
             tokio::time::sleep(GAME_PROCESS_POLL).await;
         }

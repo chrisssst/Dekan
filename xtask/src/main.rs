@@ -18,7 +18,7 @@ fn main() {
     let command = args.get(1).map(String::as_str).unwrap_or("help");
 
     match command {
-        "check" => check::run_check(),
+        "check" => check::run_check(&args[2..]),
         "adr008" => adr008::run_adr008_check(),
         "comments" => comments::run(&args[2..]),
         "package" => package::run_package(),
@@ -116,7 +116,7 @@ fn print_help() {
         "  comments         - Fail on comments in code files; [--strip] removes them, proves the code is unchanged and lists the removed text ([--report <file>])"
     );
     eprintln!(
-        "  check            - Validate workspace: error-handling sweep, no comments, files up to 400 lines, fmt, clippy (-D warnings), test"
+        "  check [--local]  - Validate workspace; --local excludes only the external live relay probe"
     );
     eprintln!("  package          - Build release profile and package binary into dist/");
     eprintln!(

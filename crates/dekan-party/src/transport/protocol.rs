@@ -160,6 +160,7 @@ pub fn open_member(
     Ok(Some(PartyPeer {
         member_id,
         puuid: announcement.puuid,
+        display_name: String::new(),
         champion_id: announcement.champion_id,
         skin_id: announcement.skin_id,
         chroma_id: announcement.chroma_id,

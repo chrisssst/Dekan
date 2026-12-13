@@ -1,4 +1,4 @@
-import { Theme } from "../theme.slint";
+import { Theme, Glyph } from "../theme.slint";
 import { PanelSkinStatRow } from "panel_types.slint";
 
 export component StatsCard inherits Rectangle {
@@ -7,10 +7,12 @@ export component StatsCard inherits Rectangle {
     in property <string> games-suffix;
     in property <string> wins-short;
     in property <string> losses-short;
+    in property <string> reset-label;
     in property <int> wins: 0;
     in property <int> losses: 0;
     in property <int> winrate: 0;
     in property <[PanelSkinStatRow]> rows: [];
+    callback reset-clicked();
 
     property <int> total: root.wins + root.losses;
     property <bool> positive: root.winrate >= 50;
@@ -26,19 +28,56 @@ export component StatsCard inherits Rectangle {
 
         HorizontalLayout {
             alignment: space-between;
-            Text {
-                text: root.heading;
-                color: Theme.gold-bright;
-                font-size: Theme.text-xs;
-                font-weight: 700;
-                letter-spacing: 0.9px;
-                vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 7px;
+                VerticalLayout {
+                    alignment: center;
+                    Glyph {
+                        size: 13px;
+                        tint: Theme.gold;
+                        icon: "M 4.5 2.5 L 11.5 2.5 L 11.5 6.8 A 3.5 3.5 0 0 1 4.5 6.8 Z M 4.5 4 L 2.2 4 L 2.2 6 A 2 2 0 0 0 4.5 7.5 M 11.5 4 L 13.8 4 L 13.8 6 A 2 2 0 0 1 11.5 7.5 M 8 10.3 L 8 13.5 M 5.2 13.5 L 10.8 13.5";
+                    }
+                }
+                Text {
+                    text: root.heading;
+                    color: Theme.gold-bright;
+                    font-size: Theme.text-xs;
+                    font-weight: 700;
+                    letter-spacing: 0.9px;
+                    vertical-alignment: center;
+                }
             }
-            if root.total > 0: Text {
-                text: root.total + " " + root.games-suffix;
-                color: Theme.muted;
-                font-size: Theme.text-xs;
-                vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                if root.total > 0: Text {
+                    text: root.total + " " + root.games-suffix;
+                    color: Theme.muted;
+                    font-size: Theme.text-xs;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: reset-touch.has-hover ? Theme.gold : Theme.surface-line;
+                    background: reset-touch.pressed ? #243045 : reset-touch.has-hover ? #192436 : #0e1623;
+                    Glyph {
+                        x: 5px;
+                        y: 5px;
+                        size: 13px;
+                        tint: reset-touch.has-hover ? Theme.gold-bright : Theme.muted;
+                        icon: "M 3 8 A 5 5 0 1 1 4.8 11.8 M 3 4.2 L 3 8 L 6.8 8";
+                    }
+                    reset-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.reset-clicked(); }
+                    }
+                    accessible-role: button;
+                    accessible-label: root.reset-label;
+                    accessible-action-default => { root.reset-clicked(); }
+                }
             }
         }
 

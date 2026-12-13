@@ -3,7 +3,15 @@ use crate::lint::file_size::run_file_size_check;
 use crate::{check_status, comments};
 use std::process::Command;
 
-pub(crate) fn run_check() {
+pub(crate) fn run_check(args: &[String]) {
+    let local_only = match args {
+        [] => false,
+        [flag] if flag == "--local" => true,
+        _ => {
+            eprintln!("Usage: cargo xtask check [--local]");
+            std::process::exit(2);
+        }
+    };
     println!(
         "==> Step 0/4: Error-handling sweep (every discarded Result justified), no comments in code and no code file over 400 lines..."
     );
@@ -33,11 +41,22 @@ pub(crate) fn run_check() {
     check_status("cargo clippy", status);
 
     println!("==> Step 3/4: Running workspace test suite (cargo test)...");
-    let status = Command::new("cargo")
-        .args(["test", "--workspace"])
-        .status()
-        .expect("failed to execute cargo test");
+    let mut tests = Command::new("cargo");
+    tests.args(["test", "--workspace"]);
+    if local_only {
+        println!(
+            "Local gate: the external live relay probe is excluded; all other tests remain enabled."
+        );
+        tests.args(["--", "--skip", "transport::connection::live_tests::live_relay_recovers_from_refusal_and_relays_an_encrypted_pick"]);
+    }
+    let status = tests.status().expect("failed to execute cargo test");
     check_status("cargo test", status);
 
-    println!("\n[OK] All workspace checks passed with 100% success!");
+    if local_only {
+        println!(
+            "\n[OK] Local workspace checks passed; live relay verification is a separate result."
+        );
+    } else {
+        println!("\n[OK] All workspace checks passed with 100% success!");
+    }
 }

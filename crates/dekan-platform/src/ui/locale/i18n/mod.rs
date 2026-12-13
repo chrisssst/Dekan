@@ -1,102 +1,7 @@
-mod install;
-pub use install::installed_language;
-
-use std::sync::OnceLock;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Language {
-    Turkish,
-    English,
-}
-
-impl Language {
-    #[must_use]
-    pub fn from_locale(locale: &str) -> Option<Self> {
-        let language = locale.split(['_', '-']).next()?.to_ascii_lowercase();
-        match language.as_str() {
-            "tr" => Some(Self::Turkish),
-            "en" => Some(Self::English),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub fn of_windows() -> Self {
-        static CACHED: OnceLock<Language> = OnceLock::new();
-        *CACHED.get_or_init(Self::of_system)
-    }
-
-    #[cfg(windows)]
-    fn of_system() -> Self {
-        let lang_id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
-        Self::from_primary_lang_id(lang_id & 0x3ff)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn of_system() -> Self {
-        std::process::Command::new("/usr/bin/defaults")
-            .args(["read", "-g", "AppleLocale"])
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .and_then(|output| Self::from_locale(String::from_utf8_lossy(&output.stdout).trim()))
-            .unwrap_or(Self::English)
-    }
-
-    #[cfg(windows)]
-    fn from_primary_lang_id(primary: u16) -> Self {
-        match primary {
-            0x09 => Self::English,
-            _ => Self::Turkish,
-        }
-    }
-
-    #[must_use]
-    pub fn for_locale(locale: Option<&str>) -> Self {
-        installed_language()
-            .or_else(|| locale.and_then(Self::from_locale))
-            .unwrap_or(Self::Turkish)
-    }
-
-    #[must_use]
-    pub fn text(self) -> &'static Text {
-        match self {
-            Self::Turkish => &TURKISH,
-            Self::English => &ENGLISH,
-        }
-    }
-}
-
-static ACTIVE_LANGUAGE: std::sync::RwLock<Option<Language>> = std::sync::RwLock::new(None);
-
-pub fn set_active_locale(locale: &str) {
-    match Language::from_locale(locale) {
-        Some(lang) => {
-            *ACTIVE_LANGUAGE.write().unwrap_or_else(|e| e.into_inner()) = Some(lang);
-        }
-        None => tracing::debug!(locale, "Unsupported locale; the language is unchanged"),
-    }
-}
-
-pub fn reset_active_language() {
-    *ACTIVE_LANGUAGE.write().unwrap_or_else(|e| e.into_inner()) = None;
-}
-
-#[must_use]
-pub fn active_language() -> Language {
-    if let Some(language) = installed_language() {
-        return language;
-    }
-    match *ACTIVE_LANGUAGE.read().unwrap_or_else(|e| e.into_inner()) {
-        Some(lang) => lang,
-        None => Language::Turkish,
-    }
-}
-
-#[must_use]
-pub fn text() -> &'static Text {
-    active_language().text()
-}
+pub use super::lang::{
+    Language, active_language, clear_user_language, effective_language, init_language_store,
+    reset_active_language, set_active_locale, set_user_language, text,
+};
 
 #[derive(Debug)]
 pub struct Text {
@@ -139,10 +44,6 @@ pub struct Text {
     pub menu_open_panel: &'static str,
     pub menu_random_skin: &'static str,
     pub panel_section_options: &'static str,
-    pub panel_theme: &'static str,
-    pub panel_theme_classic: &'static str,
-    pub panel_theme_crimson: &'static str,
-    pub panel_theme_obsidian: &'static str,
     pub panel_section_diagnostics: &'static str,
     pub panel_tab_home: &'static str,
     pub panel_tab_party: &'static str,
@@ -154,12 +55,13 @@ pub struct Text {
     pub panel_random_skin_hint: &'static str,
     pub menu_injection: &'static str,
     pub panel_injection_hint: &'static str,
-    pub panel_mode_title: &'static str,
-    pub panel_mode_window: &'static str,
-    pub menu_in_client_ui: &'static str,
-    pub panel_in_client_ui_hint: &'static str,
     pub menu_light_loading: &'static str,
     pub panel_light_loading_hint: &'static str,
+    pub menu_in_client_ui: &'static str,
+    pub panel_in_client_ui_hint: &'static str,
+    pub panel_mode_title: &'static str,
+    pub panel_mode_window: &'static str,
+    pub panel_mode_client: &'static str,
     pub check_injector: &'static str,
     pub check_manager: &'static str,
     pub check_game: &'static str,
@@ -174,6 +76,9 @@ pub struct Text {
     pub detail_client_waiting: &'static str,
     pub detail_elevated: &'static str,
     pub detail_not_elevated: &'static str,
+    pub detail_league_elevated: &'static str,
+    pub league_elevated_title: &'static str,
+    pub league_elevated_body: &'static str,
     pub update_available_title: &'static str,
     pub update_available_body: &'static str,
     pub update_offer_title: &'static str,
@@ -347,6 +252,45 @@ pub struct Text {
     pub panel_stats_games: &'static str,
     pub panel_stats_wins_short: &'static str,
     pub panel_stats_losses_short: &'static str,
+    pub panel_stats_reset: &'static str,
+    pub panel_party_online: &'static str,
+
+    pub notice_badge_info: &'static str,
+    pub notice_badge_warning: &'static str,
+    pub notice_badge_question: &'static str,
+    pub notice_btn_ok: &'static str,
+    pub notice_btn_yes: &'static str,
+    pub notice_btn_no: &'static str,
+    pub ltk_update_title: &'static str,
+    pub ltk_update_body: &'static str,
+    pub ltk_update_download: &'static str,
+    pub panel_ltk_update_line: &'static str,
+    pub detail_manager_update: &'static str,
+    pub panel_language_label: &'static str,
+    pub panel_pick_ltk: &'static str,
+    pub panel_pick_ltk_title: &'static str,
+    pub panel_pick_ltk_saved: &'static str,
+    pub panel_pick_ltk_invalid: &'static str,
+    pub panel_problem_marked: &'static str,
+    pub panel_diagnostics_exported: &'static str,
+    pub panel_diagnostics_failed: &'static str,
+    pub star_gate_copied: &'static str,
+    pub menu_reduce_motion: &'static str,
+    pub panel_reduce_motion_hint: &'static str,
+    pub panel_reset_defaults: &'static str,
+    pub panel_reset_defaults_done: &'static str,
+    pub panel_section_match: &'static str,
+    pub panel_section_interface: &'static str,
+    pub menu_notifications: &'static str,
+    pub panel_notifications_hint: &'static str,
+    pub panel_copy_error: &'static str,
+    pub overlay_filter_all: &'static str,
+    pub overlay_filter_chromas: &'static str,
+    pub overlay_filter_preset: &'static str,
+    pub panel_theme: &'static str,
+    pub panel_theme_classic: &'static str,
+    pub panel_theme_crimson: &'static str,
+    pub panel_theme_obsidian: &'static str,
 }
 
 #[must_use]
@@ -355,10 +299,11 @@ pub fn fill(template: &str, key: &str, value: &str) -> String {
 }
 
 mod en;
+mod install;
 mod tr;
-
-use en::ENGLISH;
-use tr::TURKISH;
+pub(crate) use en::ENGLISH;
+pub use install::installed_language;
+pub(crate) use tr::TURKISH;
 
 #[cfg(test)]
 mod tests;

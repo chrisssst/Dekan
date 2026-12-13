@@ -155,11 +155,15 @@ impl<'a> Cursor<'a> {
 
 mod fields;
 mod flatten;
+mod pad;
 mod refs;
+mod split;
 
 pub use fields::{FieldValue, field_value, set_int_field};
 pub use flatten::{FieldChange, FlatField, diff_fields, flatten_fields};
-pub use refs::{reference_values, remap_references};
+pub use pad::{DUMMY_INDEX_BASE, DUMMY_INDEX_STRIDE, dummy_entry_cost, pad_prop_exact};
+pub use refs::{entry_references, reference_values, remap_references, repoint_file_refs};
+pub use split::{object_cost, split_prop};
 
 pub mod tree;
 

@@ -36,6 +36,28 @@ pub fn pick_file(
     Ok((!chosen.is_empty()).then(|| PathBuf::from(chosen)))
 }
 
+pub fn pick_folder(_owner: isize, title: &str) -> Result<Option<PathBuf>, PlatformError> {
+    let output = run_script(
+        &["POSIX path of (choose folder with prompt (item 1 of argv))"],
+        &[title],
+    )
+    .map_err(|source| PlatformError::Io {
+        context: "starting the folder dialog".into(),
+        source,
+    })?;
+    if was_canceled(&output) {
+        return Ok(None);
+    }
+    if !output.status.success() {
+        return Err(PlatformError::Window(format!(
+            "folder dialog failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((!chosen.is_empty()).then(|| PathBuf::from(chosen)))
+}
+
 fn extensions(patterns: &str) -> Vec<String> {
     patterns
         .split(';')

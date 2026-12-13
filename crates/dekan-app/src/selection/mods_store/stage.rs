@@ -1,4 +1,9 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use super::*;
+
+static STAGING_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static PARTIAL_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(super) fn archive_stamp(path: &Path) -> String {
     match std::fs::metadata(path) {
@@ -112,7 +117,8 @@ pub(super) fn stage_one(entry: &ModEntry, mods_dir: &Path) -> Result<String, Str
                 }
             }
 
-            let partial = mods_dir.join(format!("{name}.partial"));
+            let seq = PARTIAL_SEQ.fetch_add(1, Ordering::Relaxed);
+            let partial = mods_dir.join(format!("{name}.{}.{seq}.partial", std::process::id()));
             if partial.exists() {
                 std::fs::remove_dir_all(&partial)
                     .map_err(|e| format!("could not clear '{}': {e}", partial.display()))?;
@@ -147,12 +153,15 @@ pub(super) fn stage_one(entry: &ModEntry, mods_dir: &Path) -> Result<String, Str
     }
 }
 
-pub fn stage_selected(
+pub fn stage_selected_keep_existing(
     catalog: &ModCatalog,
     selection: &ModSelection,
     champion_id: Option<ChampionId>,
     mods_dir: &Path,
 ) -> Vec<String> {
+    let _guard = STAGING_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Err(e) = std::fs::create_dir_all(mods_dir) {
         error!(dir = %mods_dir.display(), error = %e, "Staging directory unavailable; no custom mod will load");
         return Vec::new();
@@ -182,8 +191,24 @@ pub fn stage_selected(
             }
         }
     }
+    staged
+}
 
-    remove_stale_staged(mods_dir, &staged);
+pub fn prune_stale_staged(mods_dir: &Path, keep: &[String]) {
+    let _guard = STAGING_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    remove_stale_staged(mods_dir, keep);
+}
+
+pub fn stage_selected(
+    catalog: &ModCatalog,
+    selection: &ModSelection,
+    champion_id: Option<ChampionId>,
+    mods_dir: &Path,
+) -> Vec<String> {
+    let staged = stage_selected_keep_existing(catalog, selection, champion_id, mods_dir);
+    prune_stale_staged(mods_dir, &staged);
     staged
 }
 
