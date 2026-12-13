@@ -80,6 +80,7 @@ Source: "..\dist\tools\bullet_bridge.dll"; DestDir: "{app}\tools"; Attribs: hidd
 Source: "..\dist\tools\bullet_launcher.exe"; DestDir: "{app}\tools"; Attribs: hidden; Flags: ignoreversion
 Source: "..\assets\dekan.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\UPSTREAM-NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\party.json"; DestDir: "{localappdata}\Dekan\state"; Flags: onlyifdoesntexist
 
@@ -138,7 +139,7 @@ begin
   if CompareText(Current, '"' + Launcher + '" --ux-shim') <> 0 then Exit;
   if not FileExists(Launcher) then Exit;
   try
-    if CompareText(GetSHA256OfFile(Launcher), '7cfd70afaeeaa00cb2a0b6f900cf9c916b2b14a8ed047615b6687c7129fdf994') <> 0 then Exit;
+    if CompareText(GetSHA256OfFile(Launcher), 'ba1a94fb38e8884e9248579ba38ffb47e64c0739e496694aa6821e2314cef307') <> 0 then Exit;
     if not Exec(Launcher, '--remove-ux-shim', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
       Log('Dekan client shim removal did not launch');
   except

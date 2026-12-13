@@ -14,6 +14,8 @@ pub struct TeamMember {
 pub struct PartyPeer {
     pub member_id: u64,
     pub puuid: String,
+    #[serde(default)]
+    pub display_name: String,
     pub champion_id: ChampionId,
     pub skin_id: SkinId,
     pub chroma_id: Option<ChromaId>,
@@ -190,6 +192,7 @@ mod tests {
         PartyPeer {
             member_id,
             puuid: puuid.into(),
+            display_name: String::new(),
             champion_id,
             skin_id,
             chroma_id: None,

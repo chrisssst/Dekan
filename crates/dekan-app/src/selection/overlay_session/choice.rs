@@ -74,7 +74,7 @@ pub(super) fn handle_command(
         OverlayCommand::SetMods { .. }
         | OverlayCommand::SetIdentity { .. }
         | OverlayCommand::JoinLobbyParty
-        | OverlayCommand::OpenModsFolder
+        | OverlayCommand::OpenModsFolder { .. }
         | OverlayCommand::OpenPanel
         | OverlayCommand::ImportMod { .. }
         | OverlayCommand::ChromaPreview { .. }
@@ -83,7 +83,10 @@ pub(super) fn handle_command(
         | OverlayCommand::SetProfile { .. }
         | OverlayCommand::NewProfile
         | OverlayCommand::DeleteProfile
-        | OverlayCommand::Random => {
+        | OverlayCommand::Random
+        | OverlayCommand::SearchExplore { .. }
+        | OverlayCommand::WatchModDownload { .. }
+        | OverlayCommand::ImportCelestial => {
             warn!("Session command reached the skin handler; ignoring it");
         }
     }

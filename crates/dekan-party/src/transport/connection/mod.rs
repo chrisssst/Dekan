@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::{Error, http};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use tracing::{debug, info};
 
+mod cache;
 mod dns;
 
 type Connected = (WebSocketStream<MaybeTlsStream<TcpStream>>, Response);
@@ -48,11 +49,23 @@ async fn recover(url: &str, config: WebSocketConfig, original: Error) -> Result<
     let Some(host) = request.uri().host() else {
         return Err(original);
     };
+    let mut attempted = None;
+    if let Some(address) = cache::address(url) {
+        match connect_addresses(url, config, &[address]).await {
+            Ok(connected) => return Ok(connected),
+            Err(Error::Io(_)) => {
+                cache::forget(url, address);
+                attempted = Some(address);
+            }
+            Err(error) => return Err(error),
+        }
+    }
     debug!(
         relay_host = host,
         "Party: trying HTTPS DNS after a network connection failure"
     );
-    let addresses = dns::addresses(host).await;
+    let mut addresses = dns::addresses(host).await;
+    addresses.retain(|address| Some(*address) != attempted);
     if addresses.is_empty() {
         return Err(original);
     }
@@ -75,6 +88,7 @@ async fn connect_addresses(
         };
         match tokio::time::timeout(ADDRESS_TIMEOUT, attempt).await {
             Ok(Ok(connected)) => {
+                cache::remember(url, *address);
                 info!(relay_address = %address, "Party: connected using an alternate DNS address");
                 return Ok(connected);
             }

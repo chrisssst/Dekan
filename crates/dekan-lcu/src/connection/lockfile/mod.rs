@@ -1,18 +1,22 @@
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use dekan_platform::process::ProcessFinder;
-
-use std::sync::Mutex;
-
 use tracing::{debug, warn};
 
 use crate::error::LcuError;
 
+mod discovery;
+
+pub use discovery::{
+    find_lockfile_path_with, lockfile_folders, remember_lockfile_dir, seen_lockfile_dir,
+};
+
 static LAST_PROBLEM: Mutex<Option<String>> = Mutex::new(None);
 
-fn first_report(key: &str) -> bool {
+pub(crate) fn first_report(key: &str) -> bool {
     match LAST_PROBLEM.lock() {
         Ok(last) if last.as_deref() == Some(key) => false,
         Ok(mut last) => {
@@ -23,7 +27,7 @@ fn first_report(key: &str) -> bool {
     }
 }
 
-fn clear_report() {
+pub(crate) fn clear_report() {
     if let Ok(mut last) = LAST_PROBLEM.lock() {
         *last = None;
     }
@@ -31,13 +35,14 @@ fn clear_report() {
 
 macro_rules! warn_once {
     ($key:expr, $($arg:tt)+) => {
-        if first_report($key) {
+        if crate::lockfile::first_report($key) {
             warn!($($arg)+)
         } else {
             debug!($($arg)+)
         }
     };
 }
+pub(crate) use warn_once;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Lockfile {
@@ -106,7 +111,6 @@ impl Lockfile {
 
         let content = match std::fs::read_to_string(path) {
             Ok(content) => content,
-
             Err(e) => {
                 warn_once!(
                     &format!("read:{}:{:?}", path.display(), e.kind()),
@@ -127,7 +131,6 @@ impl Lockfile {
                     pid = lockfile.pid,
                     port = lockfile.port,
                     protocol = %lockfile.protocol,
-
                     token_len = lockfile.auth_token.len(),
                     "Lockfile parsed"
                 );
@@ -147,84 +150,7 @@ impl Lockfile {
     }
 
     pub fn find_lockfile_path(explicit_path: Option<&Path>) -> Option<PathBuf> {
-        if let Some(p) = explicit_path {
-            if p.is_file() {
-                debug!(path = %p.display(), source = "explicit", "Lockfile located");
-                return Some(p.to_path_buf());
-            }
-
-            warn_once!(
-                &format!("configured:{}", p.display()),
-                path = %p.display(),
-                "Configured lockfile path does not exist; falling back to discovery"
-            );
-        }
-
-        if let Ok(env_val) = std::env::var("LCU_LOCKFILE") {
-            let env_path = PathBuf::from(env_val);
-            if env_path.is_file() {
-                debug!(path = %env_path.display(), source = "LCU_LOCKFILE", "Lockfile located");
-                return Some(env_path);
-            }
-            warn_once!(
-                &format!("env:{}", env_path.display()),
-                path = %env_path.display(),
-                "LCU_LOCKFILE is set but points nowhere"
-            );
-        }
-
-        for proc_name in &dekan_platform::game_version::CLIENT_EXES {
-            match ProcessFinder::find_process_path(proc_name) {
-                Ok(Some(exe_path)) => {
-                    let mut candidates = Vec::with_capacity(8);
-                    for ancestor in exe_path.ancestors().skip(1).take(7) {
-                        candidates.push(ancestor.join("lockfile"));
-                        candidates.push(ancestor.join("Contents/LoL/lockfile"));
-                    }
-
-                    for candidate in &candidates {
-                        if candidate.is_file() {
-                            debug!(
-                                path = %candidate.display(),
-                                source = proc_name,
-                                "Lockfile located next to the running client"
-                            );
-                            return Some(candidate.clone());
-                        }
-                    }
-
-                    warn_once!(
-                        &format!("beside:{}", exe_path.display()),
-                        process = proc_name,
-                        exe = %exe_path.display(),
-                        tried = candidates.len(),
-                        "Client process is running but no lockfile was found beside it"
-                    );
-                }
-                Ok(None) => {}
-                Err(e) => {
-                    warn_once!(
-                        &format!("inspect:{proc_name}:{e}"),
-                        process = proc_name,
-                        error = %e,
-                        "Could not inspect processes while looking for the client"
-                    );
-                }
-            }
-        }
-
-        for install in dekan_platform::paths::riot_league_installs() {
-            for sub in ["lockfile", "Contents/LoL/lockfile"] {
-                let candidate = install.join(sub);
-                if candidate.is_file() {
-                    debug!(path = %candidate.display(), source = "riot-client-installs", "Lockfile located");
-                    return Some(candidate);
-                }
-            }
-        }
-
-        debug!("No lockfile found by any resolution step");
-        None
+        find_lockfile_path_with(explicit_path, seen_lockfile_dir().as_deref())
     }
 
     #[must_use]
@@ -232,7 +158,6 @@ impl Lockfile {
         match ProcessFinder::find_first_thread_id(self.pid) {
             Ok(Some(_)) => true,
             Ok(None) => false,
-
             Err(e) => {
                 warn_once!(
                     &format!("alive:{}:{e}", self.pid),
@@ -247,14 +172,22 @@ impl Lockfile {
 
     #[must_use]
     pub fn parse_ux_cmdline(cmdline: &str, pid: u32) -> Option<Self> {
-        let port = extract_flag(cmdline, "--app-port=")?
-            .parse::<u16>()
-            .ok()
-            .filter(|&p| p > 0)?;
-        let auth_token = extract_flag(cmdline, "--remoting-auth-token=")?;
-        if auth_token.is_empty() {
-            return None;
+        let args = split_cmdline_args(cmdline);
+        let mut port_text = None;
+        let mut auth_token = None;
+        for (index, arg) in args.iter().enumerate() {
+            let (key, val) = match arg.split_once('=') {
+                Some((k, v)) => (k, Some(v)),
+                None => (arg.as_str(), args.get(index + 1).map(String::as_str)),
+            };
+            match key {
+                "--app-port" => port_text = val.map(|v| v.trim_matches('"').to_owned()),
+                "--remoting-auth-token" => auth_token = val.map(|v| v.trim_matches('"').to_owned()),
+                _ => {}
+            }
         }
+        let port = port_text?.parse::<u16>().ok().filter(|&p| p > 0)?;
+        let auth_token = auth_token.filter(|t| !t.is_empty())?;
         Some(Self {
             process_name: "LeagueClientUx".to_owned(),
             pid,
@@ -265,39 +198,14 @@ impl Lockfile {
     }
 
     pub fn discover(explicit_path: Option<&Path>) -> Result<Self, LcuError> {
-        if let Some(path) = Self::find_lockfile_path(explicit_path) {
-            if let Ok(lockfile) = Self::from_file(&path) {
-                if lockfile.is_client_alive() {
-                    clear_report();
-                    return Ok(lockfile);
-                }
-                warn_once!(
-                    &format!("stale:{}:{}", path.display(), lockfile.pid),
-                    path = %path.display(),
-                    pid = lockfile.pid,
-                    port = lockfile.port,
-                    "Stale lockfile: the client process is gone. Not connecting"
-                );
-            }
-        }
-        for proc_name in &dekan_platform::game_version::CLIENT_EXES {
-            if let Some(pid) = ProcessFinder::find_process_by_name(proc_name)
-                .ok()
-                .flatten()
-                && let Some(cmd) = dekan_platform::process::query_process_cmdline(pid)
-                && let Some(found) = Self::parse_ux_cmdline(&cmd, pid)
-            {
-                debug!(
-                    pid = found.pid,
-                    port = found.port,
-                    token_len = found.auth_token.len(),
-                    "LCU credentials recovered from LeagueClientUx command line"
-                );
-                clear_report();
-                return Ok(found);
-            }
-        }
-        Err(LcuError::LockfileNotFound)
+        discovery::discover_with_seen(explicit_path, seen_lockfile_dir().as_deref())
+    }
+
+    pub fn discover_with_seen(
+        explicit_path: Option<&Path>,
+        seen_dir: Option<&Path>,
+    ) -> Result<Self, LcuError> {
+        discovery::discover_with_seen(explicit_path, seen_dir)
     }
 
     #[must_use]
@@ -318,15 +226,33 @@ impl Lockfile {
     }
 }
 
-fn extract_flag(cmdline: &str, prefix: &str) -> Option<String> {
-    let idx = cmdline.find(prefix)?;
-    let rest = &cmdline[idx + prefix.len()..];
-    let val = if let Some(quoted) = rest.strip_prefix('"') {
-        quoted.split('"').next()?
-    } else {
-        rest.split_whitespace().next()?.trim_matches('"')
-    };
-    Some(val.to_owned())
+fn split_cmdline_args(cmdline: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    let mut has_token = false;
+    for ch in cmdline.chars() {
+        match ch {
+            '"' => {
+                in_quotes = !in_quotes;
+                has_token = true;
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if has_token {
+                    args.push(std::mem::take(&mut current));
+                    has_token = false;
+                }
+            }
+            c => {
+                current.push(c);
+                has_token = true;
+            }
+        }
+    }
+    if has_token {
+        args.push(current);
+    }
+    args
 }
 
 #[cfg(test)]

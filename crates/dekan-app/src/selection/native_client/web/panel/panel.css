@@ -1,0 +1,41 @@
+#dekan-nav-popover .dekan-pop-frame { width: min(650px, calc(100vw - 24px)); height: min(444px, calc(100vh - 110px)); max-height: none; border: 1px solid #785a28; border-radius: 5px; }
+#dekan-nav-popover .dekan-pop-head { padding: 0 12px; height: 44px; flex-shrink: 0; gap: 12px; justify-content: flex-start; }
+#dekan-nav-popover .dekan-pop-brand { display: flex; align-items: center; gap: 7px; padding: 0; min-width: 170px; letter-spacing: .06em; font-size: 11px; }
+#dekan-nav-popover .dekan-brand-logo { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+#dekan-nav-popover .dekan-brand-name { display: flex; align-items: center; gap: 5px; }
+#dekan-nav-popover .dekan-brand-version { border: 1px solid #785a28; border-radius: 4px; color: #c8aa6e; font: 9px "Segoe UI", sans-serif; padding: 1px 4px; }
+#dekan-nav-popover .dekan-brand-subtitle { display: block; color: #0ac8b9; font: 9px "Segoe UI", sans-serif; margin-top: 2px; letter-spacing: 0; }
+#dekan-nav-popover .dekan-pop-tabs { height: 100%; gap: 12px; flex: 1; }
+#dekan-nav-popover .dekan-pop-tab { font-size: 10px; padding: 0 2px; letter-spacing: 0; }
+#dekan-nav-popover .dekan-panel-close { border: 1px solid #463714; border-radius: 50%; background: #010a13; color: #c8aa6e; cursor: pointer; width: 22px; height: 22px; padding: 0; flex-shrink: 0; }
+#dekan-nav-popover .dekan-pop-body { flex: 1; min-height: 0; padding: 12px; }
+#dekan-nav-popover .dekan-library-body { padding: 0; overflow: hidden; }
+#dekan-nav-popover .dekan-library { display: flex; height: 100%; min-height: 0; }
+#dekan-nav-popover .dekan-library-sidebar { box-sizing: border-box; width: 172px; flex-shrink: 0; padding: 0 8px 8px; border-right: 1px solid #263448; background: #060e17; overflow-y: auto; }
+#dekan-nav-popover .dekan-library-group { font: bold 9px "Beaufort for LOL", serif; text-transform: uppercase; letter-spacing: .1em; color: #a08750; margin: 10px 4px 5px; }
+#dekan-nav-popover .dekan-category { box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; border: 1px solid transparent; border-radius: 3px; background: transparent; padding: 6px; color: #a09b8c; font: 10px "Segoe UI", sans-serif; text-align: left; cursor: pointer; }
+#dekan-nav-popover .dekan-category.active { border-color: #785a28; background: #151a20; color: #f0e6d2; }
+#dekan-nav-popover .dekan-category:hover { color: #f0e6d2; background: #111b27; }
+#dekan-nav-popover .dekan-category-count { border: 1px solid #263448; border-radius: 4px; min-width: 13px; text-align: center; font-size: 9px; color: #a09b8c; }
+#dekan-nav-popover .dekan-library-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #09121e; }
+#dekan-nav-popover .dekan-library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
+#dekan-nav-popover h3 { margin: 0; color: #f0e6d2; font: bold 13px "Beaufort for LOL", serif; }
+#dekan-nav-popover small { font-size: 9px; color: #a09b8c; }
+#dekan-nav-popover .dekan-library-actions { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#dekan-nav-popover .dekan-library-actions .dekan-pop-btn, #dekan-nav-popover .dekan-library-toolbar .dekan-pop-btn { width: auto; font-size: 9px; padding: 5px 10px; white-space: nowrap; letter-spacing: .03em; border-radius: 3px; }
+#dekan-nav-popover .dekan-pop-btn.primary { background: linear-gradient(#c8aa6e, #92712f); color: #111820; }
+#dekan-nav-popover .dekan-pop-btn.primary:hover { background: linear-gradient(#e4c68a, #b79550); }
+#dekan-nav-popover .dekan-panel-search { box-sizing: border-box; min-width: 0; width: 100%; height: 27px; border: 1px solid #263448; border-radius: 3px; background: #060e17; color: #f0e6d2; padding: 5px 9px; font: 11px "Segoe UI", sans-serif; flex-shrink: 0; }
+#dekan-nav-popover .dekan-panel-search:focus { outline: 1px solid #c8aa6e; }
+#dekan-nav-popover .dekan-mod-results { flex: 1; min-height: 0; overflow-y: auto; border: 1px dashed #263448; }
+#dekan-nav-popover .dekan-mod-empty { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; gap: 10px; text-align: center; }
+#dekan-nav-popover .dekan-mod-empty p { margin: 0; font-size: 10px; line-height: 1.5; max-width: 340px; color: #a09b8c; }
+#dekan-nav-popover .dekan-empty-logo { width: 40px; height: 40px; object-fit: contain; }
+#dekan-nav-popover .dekan-mod-row { box-sizing: border-box; width: calc(100% - 12px); margin: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; text-align: left; }
+#dekan-nav-popover .dekan-mod-name { overflow: hidden; text-overflow: ellipsis; }
+#dekan-nav-popover .dekan-explore-search { display: flex; gap: 8px; align-items: center; }
+#dekan-nav-popover .dekan-explore-search button { width: auto; padding: 5px 10px; font-size: 10px; }
+#dekan-nav-popover .dekan-explore-results { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#dekan-nav-popover .dekan-explore-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid #263448; padding: 10px; min-width: 0; }
+#dekan-nav-popover .dekan-explore-card strong { overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 620px) { #dekan-nav-popover .dekan-pop-head { gap: 5px; padding: 0 6px; } #dekan-nav-popover .dekan-pop-brand { min-width: 120px; } #dekan-nav-popover .dekan-pop-tabs { gap: 7px; } #dekan-nav-popover .dekan-library-sidebar { width: 135px; } }

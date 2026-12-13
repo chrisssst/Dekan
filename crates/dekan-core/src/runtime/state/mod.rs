@@ -34,6 +34,7 @@ pub struct AppState {
     pub injection: InjectionStatus,
     pub mods: ModSelection,
     pub local_puuid: Option<String>,
+    pub local_summoner_name: Option<String>,
     pub team: Vec<TeamMember>,
     pub party_status: PartyStatus,
     pub party_hosting: bool,
@@ -70,6 +71,7 @@ impl Default for AppState {
             injection: InjectionStatus::Idle,
             mods: ModSelection::default(),
             local_puuid: None,
+            local_summoner_name: None,
             team: Vec::new(),
             party_status: PartyStatus::Off,
             party_hosting: false,
@@ -326,19 +328,15 @@ pub fn set_party_share(tx: &StateSender, share: bool) {
 }
 
 pub fn set_lobby_party(tx: &StateSender, party: Option<LobbyParty>) -> bool {
-    tx.send_if_modified(|state| {
-        if state.lobby_party == party {
-            return false;
-        }
-        state.lobby_party = party;
-        true
+    tx.send_if_modified(|s| {
+        (s.lobby_party != party)
+            .then(|| s.lobby_party = party)
+            .is_some()
     })
 }
 
 pub fn set_injection_status(tx: &StateSender, status: InjectionStatus) {
-    tx.send_modify(|state| {
-        state.injection = status;
-    });
+    tx.send_modify(|state| state.injection = status);
 }
 
 pub fn clear_for_new_game(tx: &StateSender) {
@@ -372,18 +370,20 @@ pub fn set_phase(tx: &StateSender, phase: GamePhase) {
 }
 
 pub fn set_lcu_connected(tx: &StateSender, connected: bool) {
-    tx.send_modify(|state| {
-        state.lcu_connected = connected;
+    tx.send_modify(|state| state.lcu_connected = connected);
+}
+pub fn set_local_summoner(tx: &StateSender, puuid: Option<String>, name: Option<String>) {
+    tx.send_modify(|s| {
+        s.local_puuid = puuid.or_else(|| s.local_puuid.take());
+        s.local_summoner_name = name.or_else(|| s.local_summoner_name.take());
     });
 }
 
 pub fn set_local_identity(tx: &StateSender, loadout: Option<IdentityLoadout>) {
-    tx.send_if_modified(|state| {
-        if state.local_identity == loadout {
-            return false;
-        }
-        state.local_identity = loadout;
-        true
+    tx.send_if_modified(|s| {
+        (s.local_identity != loadout)
+            .then(|| s.local_identity = loadout)
+            .is_some()
     });
 }
 

@@ -170,6 +170,7 @@ fn en_us_install_uses_string_overrides_and_repoints_champion_and_forms() {
             mod_folder: skin_mod,
             skin_id: 238_001,
             parent_skin_id: None,
+            classic_slots: Vec::new(),
         }],
         &[],
     );
@@ -215,6 +216,7 @@ fn non_en_us_install_writes_loose_table_and_skips_when_other_mod_ships_table() {
                 mod_folder: skin_mod.clone(),
                 skin_id: 238_001,
                 parent_skin_id: None,
+                classic_slots: Vec::new(),
             }],
             std::slice::from_ref(&font),
         )
@@ -228,6 +230,7 @@ fn non_en_us_install_writes_loose_table_and_skips_when_other_mod_ships_table() {
             mod_folder: skin_mod,
             skin_id: 238_001,
             parent_skin_id: None,
+            classic_slots: Vec::new(),
         }],
         &[],
     );
@@ -261,6 +264,7 @@ fn chroma_inherits_parent_skin_name_and_base_skin_builds_nothing() {
                 mod_folder: skin_mod.clone(),
                 skin_id: 238_000,
                 parent_skin_id: None,
+                classic_slots: Vec::new(),
             }],
             &[],
         )
@@ -274,6 +278,7 @@ fn chroma_inherits_parent_skin_name_and_base_skin_builds_nothing() {
             mod_folder: skin_mod,
             skin_id: 238_004,
             parent_skin_id: Some(238_001),
+            classic_slots: Vec::new(),
         }],
         &[],
     );
@@ -306,10 +311,87 @@ fn non_en_us_locale_alongside_en_us_wad_is_unsupported() {
                 mod_folder: skin_mod,
                 skin_id: 238_001,
                 parent_skin_id: None,
+                classic_slots: Vec::new(),
             }],
             &[],
         )
         .is_none()
+    );
+    let _ = std::fs::remove_dir_all(&root); // ignore-ok: best-effort test temp cleanup
+}
+
+#[test]
+fn classic_skin_overrides_jade_slots_301_and_302_for_loading_screen() {
+    let root = temp_dir("classic_jade");
+    let (game, mods, skin_mod) = setup_game(&root, &[("en_US", "Shockblade Zed")], Some("en_US"));
+    let built = build_loading_name_mod(
+        &game,
+        &mods,
+        &[LoadingNamePick {
+            mod_folder: skin_mod,
+            skin_id: 60_238_001,
+            parent_skin_id: None,
+            classic_slots: vec![0, 301, 302],
+        }],
+        &[],
+    );
+    assert_eq!(built.as_deref(), Some(MOD_FOLDER));
+    let info: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(mods.join(MOD_FOLDER).join("META/info.json")).expect("read info"),
+    )
+    .expect("parse info");
+    let overrides = &info["Layers"]["base"]["StringOverrides"]["en_us"];
+    assert_eq!(
+        overrides["game_character_skin_displayname_Jade_Zed_301"],
+        "Shockblade Zed"
+    );
+    assert_eq!(
+        overrides["game_character_skin_displayname_Jade_Zed_302"],
+        "Shockblade Zed"
+    );
+    assert!(overrides.get("game_character_displayname_Zed").is_none());
+    let _ = std::fs::remove_dir_all(&root); // ignore-ok: best-effort test temp cleanup
+}
+
+#[test]
+fn classic_chroma_and_pt_br_loose_table_override_jade_slots_without_touching_base() {
+    let root = temp_dir("classic_chroma_pt");
+    let (game, mods, skin_mod) =
+        setup_game(&root, &[("pt_BR", "Zed Lâmina do Trovão")], Some("pt_BR"));
+    let base = LoadingNamePick {
+        mod_folder: skin_mod.clone(),
+        skin_id: 60_238_000,
+        parent_skin_id: None,
+        classic_slots: vec![0, 301, 302],
+    };
+    assert!(build_loading_name_mod(&game, &mods, &[base], &[]).is_none());
+    let chroma = LoadingNamePick {
+        mod_folder: skin_mod,
+        skin_id: 60_238_004,
+        parent_skin_id: Some(60_238_001),
+        classic_slots: vec![0, 301, 302],
+    };
+    assert_eq!(
+        build_loading_name_mod(&game, &mods, &[chroma], &[]).as_deref(),
+        Some(MOD_FOLDER)
+    );
+    let table = std::fs::read(
+        mods.join(MOD_FOLDER)
+            .join("RAW/DATA/Menu/en_US/lol.stringtable"),
+    )
+    .expect("read loose table");
+    for key in [
+        "game_character_skin_displayname_Jade_Zed_301",
+        "game_character_skin_displayname_Jade_Zed_302",
+    ] {
+        assert_eq!(
+            rst::read_text(&table, rst::key_hash(key)).as_deref(),
+            Some("Zed Lâmina do Trovão")
+        );
+    }
+    assert_eq!(
+        rst::read_text(&table, rst::key_hash("game_character_displayname_Zed")).as_deref(),
+        Some("Zed")
     );
     let _ = std::fs::remove_dir_all(&root); // ignore-ok: best-effort test temp cleanup
 }

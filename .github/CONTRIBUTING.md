@@ -1,61 +1,30 @@
 # Contributing to Dekan
 
-Thanks for helping. Dekan is a small project with a high bar for anything that touches the game, so this
-page explains what makes a contribution easy to accept.
+Thanks for contributing! Because Dekan integrates with the League Client, every change is held to a clear quality bar.
 
-## Before you start
+## Before You Start
 
-- **Questions and ideas:** ask on [Discord](https://discord.gg/dekan) first. A quick chat often saves a
-  pull request that heads in the wrong direction.
-- **Bugs:** open an issue with the bug template and **attach the log** from `%LOCALAPPDATA%\Dekan\logs` for
-  the match where it failed.
-- **Security issues:** never in public. See [SECURITY.md](SECURITY.md).
+- **Questions & setup help:** ask on [Discord](https://discord.gg/dekan) before starting large changes.
+- **Bug reports:** use the issue template and attach the bundle from **Support → Export diagnostics** (`%LOCALAPPDATA%\Dekan\logs` on Windows or `~/Library/Application Support/Dekan/logs` on macOS).
+- **Security issues:** report privately — see [SECURITY.md](SECURITY.md).
 
-## Development setup
+## Development Setup
 
-1. Windows 10/11 x64, [Rust](https://rustup.rs) (the toolchain in `rust-toolchain.toml` installs itself) and,
-   for the installer, [Inno Setup 6](https://jrsoftware.org/isinfo.php).
-2. `cargo build` and `cargo xtask check` must pass before you open a pull request, and `cargo deny check` too
-   when dependencies changed.
-3. Read the README of the crate you are changing (`crates/<crate>/README.md`) and the relevant page in
-   [`docs/`](../docs/README.md).
+1. Install [Rust](https://rustup.rs) (toolchain from `rust-toolchain.toml`). On Windows, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) to build installers.
+2. Run `cargo xtask check` (and `cargo deny check` if dependencies changed) before opening a PR.
 
-## Rules the code follows
+## Code Standards
 
-- No `unwrap()` or `expect()` outside tests. Errors are handled or propagated with context.
-- Every discarded `Result` (`let _ = …`) carries `// ignore-ok: <why this is safe>`.
-- Background tasks go through the `Supervisor`, never a bare `tokio::spawn`.
-- The shared state only changes through the named transitions in `dekan-core::state`.
-- Binary parsing checks every offset; bad input returns a typed error and never panics.
-- Code, logs and docs are in English. Text shown to users goes through the translation tables.
-- No comments in code files (Rust, HTML/CSS/JS, TypeScript, YAML, TOML, the installer script). Names, types
-  and tests say what the code does; the reason behind it goes in `docs/`, the crate README or a decision
-  record. The only comments allowed are one-line tool directives: `// ignore-ok: <why>`, `# zizmor: ignore[...]`
-  and the version after a pinned action SHA. `cargo xtask check` enforces this, and
-  `cargo xtask comments --strip` removes the rest after proving the code is unchanged.
-- No code file over 400 lines and no folder with more than 5 code files, tests included. `cargo xtask check`
-  enforces both.
-- No hardcoded drive letters, folders, servers or languages.
-- Log state changes, never inside a loop.
-- A new dependency needs a short written justification in the pull request.
+- No `unwrap()` or `expect()` outside tests; propagate errors with context.
+- Every discarded `Result` (`let _ = ...`) must include `// ignore-ok: <reason>`.
+- Spawn background tasks through `Supervisor`, never bare `tokio::spawn`.
+- Mutate shared state only through named transitions in `dekan-core::state`.
+- Validate all offsets in binary parsers; malformed input must return a typed error, never panic.
+- Keep code, logs, and docs in English; place user-facing strings in i18n tables.
+- No comments in source files (only `// ignore-ok: <reason>`, `# zizmor: ignore[...]`, and pinned action tags), max 400 lines per code file, and max 5 code files per folder (enforced by `cargo xtask check`).
+- Keep OS-specific logic isolated behind `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`.
 
-## Pull requests
+## Pull Requests & License
 
-- Keep them focused: one change, with the reason explained in the description.
-- Fill in the checklist in the pull request template.
-- **Anything that changes what happens in game** (injection, game modes, party mode) must include evidence
-  from a real match: the Dekan log, and what you saw. Passing tests is not enough for these changes.
-- CI must be green. After a maintainer approves, the pull request merges automatically once every required
-  check passes. Changes to workflows, the installer, `xtask`, the toolchain and dependency policy, the lockfile, the
-  injection trigger, the injector code and its trust check, the party cipher or the relay's deploy config are
-  merged by hand.
-
-## Releases
-
-Nobody bumps the version by hand. The merge publishes a pre-release whose version is the last release plus one
-minor (the next major for a pull request labelled `breaking`), and it becomes the latest release only after it has
-been tested in a real match. See [docs/build-and-ci.md](../docs/build-and-ci.md).
-
-## License
-
-By contributing, you agree that your contributions are licensed under the [MIT License](../LICENSE).
+- Keep PRs focused on a single change and include real-match verification logs for gameplay/injection changes.
+- All CI checks must pass. Contributions are licensed under the [MIT License](../LICENSE).

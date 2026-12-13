@@ -51,6 +51,13 @@ fn test_parse_ux_cmdline_regional() {
         ),
         (8888, 54321, "cn-token_99", "https")
     );
+    let spaced =
+        r#""D:\WeGame\LeagueClientUx.exe" --app-port 61111 --remoting-auth-token "spaced-tok""#;
+    let lf2 = Lockfile::parse_ux_cmdline(spaced, 9999).expect("space-separated cmdline");
+    assert_eq!(
+        (lf2.pid, lf2.port, lf2.auth_token.as_str()),
+        (9999, 61111, "spaced-tok")
+    );
     assert!(Lockfile::parse_ux_cmdline("--app-port=0 --remoting-auth-token=x", 1).is_none());
 }
 
@@ -74,5 +81,41 @@ fn test_find_lockfile_path_explicit() {
         (lock.pid, lock.port, lock.auth_token.as_str()),
         (live_pid, 456, "secret")
     );
+    let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test temp dir teardown
+}
+
+#[test]
+fn test_candidate_validation_accepts_client_or_empty_and_rejects_stale() {
+    let dir = std::env::temp_dir().join(format!("dekan_test_cand_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir); // ignore-ok: test temp dir
+    let lock_path = dir.join("lockfile");
+    let snap = vec![dekan_platform::process::ProcessEntry {
+        pid: 4242,
+        name: "LeagueClient.exe".to_owned(),
+    }];
+
+    std::fs::write(&lock_path, "LeagueClient:4242:1234:tok:https").unwrap();
+    assert!(discovery::is_lockfile_candidate(&lock_path, Some(&snap)));
+
+    std::fs::write(&lock_path, "LeagueClient:9999:1234:tok:https").unwrap();
+    assert!(!discovery::is_lockfile_candidate(&lock_path, Some(&snap)));
+
+    std::fs::write(&lock_path, "").unwrap();
+    assert!(discovery::is_lockfile_candidate(&lock_path, Some(&snap)));
+
+    std::fs::write(&lock_path, "LeagueClient:9999:1234:tok:https").unwrap();
+    assert!(discovery::is_lockfile_candidate(&lock_path, None));
+
+    let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test temp dir teardown
+}
+
+#[test]
+fn test_lockfile_folders_deduplicates_existing_directories() {
+    let dir = std::env::temp_dir().join(format!("dekan_test_folders_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir); // ignore-ok: test temp dir
+    let explicit = dir.join("lockfile");
+    let folders = lockfile_folders(Some(&explicit), Some(&dir));
+    let count = folders.iter().filter(|f| f == &&dir).count();
+    assert_eq!(count, 1);
     let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test temp dir teardown
 }

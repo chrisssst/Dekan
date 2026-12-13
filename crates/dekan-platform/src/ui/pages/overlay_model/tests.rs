@@ -37,6 +37,7 @@ fn catalog(skins: Vec<CatalogSkin>) -> Catalog {
         classic: false,
         lobby: Vec::new(),
         party: Default::default(),
+        explore: Default::default(),
     }
 }
 

@@ -146,6 +146,7 @@ pub fn build_catalog(library: &ChampionLibrary, assets: Option<&ChampionAssets>)
         classic: false,
         lobby: Vec::new(),
         party: Default::default(),
+        explore: Default::default(),
     }
 }
 

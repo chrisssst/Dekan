@@ -23,6 +23,7 @@ pub struct BackoffManager {
     multiplier: f64,
     current: Duration,
     attempts: usize,
+    fast_attempts: usize,
 }
 
 impl Default for BackoffManager {
@@ -33,17 +34,32 @@ impl Default for BackoffManager {
             multiplier: 2.0,
             current: Duration::from_millis(500),
             attempts: 0,
+            fast_attempts: 0,
         }
     }
 }
 
 impl BackoffManager {
+    #[must_use]
+    pub fn for_lcu_reconnect() -> Self {
+        Self {
+            initial: Duration::from_secs(1),
+            max: Duration::from_secs(15),
+            multiplier: 2.0,
+            current: Duration::from_secs(1),
+            attempts: 0,
+            fast_attempts: 3,
+        }
+    }
+
     pub fn next_delay(&mut self) -> Duration {
         self.attempts += 1;
         let delay = self.current;
 
-        let next_ms = (self.current.as_millis() as f64 * self.multiplier) as u64;
-        self.current = Duration::from_millis(next_ms).min(self.max);
+        if self.attempts > self.fast_attempts {
+            let next_ms = (self.current.as_millis() as f64 * self.multiplier) as u64;
+            self.current = Duration::from_millis(next_ms).min(self.max);
+        }
 
         delay
     }

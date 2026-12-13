@@ -60,3 +60,55 @@ pub fn pick_file(
     let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     Ok(Some(PathBuf::from(OsString::from_wide(&buffer[..len]))))
 }
+
+pub fn pick_folder(owner: isize, title: &str) -> Result<Option<PathBuf>, PlatformError> {
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+
+    let initialized =
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let outcome = show_folder_dialog(owner, title);
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
+    outcome
+}
+
+fn show_folder_dialog(owner: isize, title: &str) -> Result<Option<PathBuf>, PlatformError> {
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+    use windows::Win32::UI::Shell::{
+        FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+        SIGDN_FILESYSPATH,
+    };
+
+    let failed = |step: &str, e: windows::core::Error| {
+        PlatformError::Window(format!("folder dialog failed at {step}: {e}"))
+    };
+    let dialog: IFileOpenDialog =
+        unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }
+            .map_err(|e| failed("create", e))?;
+    let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let options = dialog.GetOptions().map_err(|e| failed("options", e))?;
+        dialog
+            .SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
+            .map_err(|e| failed("options", e))?;
+        dialog
+            .SetTitle(PCWSTR(title_w.as_ptr()))
+            .map_err(|e| failed("title", e))?;
+        match dialog.Show(Some(HWND(owner as *mut _))) {
+            Ok(()) => {}
+            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
+            Err(e) => return Err(failed("show", e)),
+        }
+        let item = dialog.GetResult().map_err(|e| failed("result", e))?;
+        let raw = item
+            .GetDisplayName(SIGDN_FILESYSPATH)
+            .map_err(|e| failed("path", e))?;
+        let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+        CoTaskMemFree(Some(raw.0 as *const _));
+        Ok(Some(path))
+    }
+}

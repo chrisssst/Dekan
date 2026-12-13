@@ -23,6 +23,7 @@ pub struct LoadingNamePick {
     pub mod_folder: PathBuf,
     pub skin_id: u32,
     pub parent_skin_id: Option<u32>,
+    pub classic_slots: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,11 +184,15 @@ fn resolve_skin_display_name(
     }
 
     for num in candidates {
-        let key = format!("game_character_skin_displayname_{alias}_{num}");
-        if let Some(name) = rst::read_text(table, rst::key_hash(&key))
-            && !name.trim().is_empty()
-        {
-            return Some(name);
+        for key in [
+            format!("game_character_skin_displayname_{alias}_{num}"),
+            format!("game_character_skin_displayname_Jade_{alias}_{num}"),
+        ] {
+            if let Some(name) = rst::read_text(table, rst::key_hash(&key))
+                && !name.trim().is_empty()
+            {
+                return Some(name);
+            }
         }
     }
     None
@@ -267,6 +272,22 @@ pub fn build_loading_name_mod(
             ) else {
                 continue;
             };
+            if !pick.classic_slots.is_empty() {
+                let mut wrote = false;
+                for &slot in &pick.classic_slots {
+                    if slot != 0 {
+                        texts.insert(
+                            format!("game_character_skin_displayname_Jade_{alias}_{slot}"),
+                            skin_display.clone(),
+                        );
+                        wrote = true;
+                    }
+                }
+                if wrote {
+                    descriptions.push(skin_display);
+                    break;
+                }
+            }
             let champ_key = format!("{}{alias}", rst::RECORD_KEY_PREFIX);
             let Some(champ_display) = rst::read_text(&table, rst::key_hash(&champ_key)) else {
                 continue;

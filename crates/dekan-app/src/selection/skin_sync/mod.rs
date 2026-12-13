@@ -1,20 +1,32 @@
-use std::io::{Cursor, Read};
-use std::path::Path;
-use std::time::Duration;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use dekan_platform::fs::{ExtractLimits, atomic_write, validate_archive_path};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tracing::{debug, info, warn};
-use zip::ZipArchive;
+use tracing::{info, warn};
 
-const APP_USER_AGENT: &str = concat!(
+mod download;
+mod manifest;
+mod pipeline;
+
+pub(super) use pipeline::{FileRecord, SyncState, file_mtime_ns, save_sync_state};
+pub use pipeline::{dir_has_skins, get_local_sha, save_local_sha};
+use pipeline::{finish_sync, load_sync_state, plan_downloads, scan_disk};
+
+use download::{TodoFile, download_missing};
+use manifest::{MANIFEST_COPY, Manifest, compute_blob_sha, fetch_manifest};
+
+pub(crate) const APP_USER_AGENT: &str = concat!(
     "Dekan/",
     env!("CARGO_PKG_VERSION"),
     " (League of Legends skin manager)"
 );
 
 pub const VERSION_FILE_NAME: &str = ".skin_version";
+pub const STATE_FILE_NAME: &str = ".skin_sync_state.json";
+const VERIFY_WORKERS: usize = 8;
 
 #[derive(Debug, Error)]
 pub enum SkinSyncError {
@@ -37,21 +49,17 @@ pub enum SkinSyncError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkinSyncResult {
     UpToDate { sha: String },
-
     Updated { sha: String, files_extracted: usize },
-
     Skipped { reason: String },
-}
-
-#[derive(Debug, Deserialize)]
-struct GithubCommitResponse {
-    sha: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct SkinSyncConfig {
     pub api_base: String,
     pub zip_url: String,
+    pub manifest_url: String,
+    pub raw_base: String,
+    pub tree_url: String,
     pub timeout: Duration,
 }
 
@@ -73,200 +81,16 @@ impl SkinSyncConfig {
         Some(Self {
             api_base: format!("https://api.github.com/repos/{owner}/{repo}"),
             zip_url: format!("https://github.com/{owner}/{repo}/archive/refs/heads/main.zip"),
+            manifest_url: format!(
+                "https://raw.githubusercontent.com/{owner}/{repo}/manifest/manifest.json"
+            ),
+            raw_base: format!("https://raw.githubusercontent.com/{owner}/{repo}"),
+            tree_url: format!(
+                "https://api.github.com/repos/{owner}/{repo}/git/trees/main?recursive=1"
+            ),
             timeout: Duration::from_secs(30),
         })
     }
-}
-
-pub fn dir_has_skins(dir: &Path) -> bool {
-    if !dir.is_dir() {
-        return false;
-    }
-    std::fs::read_dir(dir)
-        .map(|mut entries| {
-            entries.any(|e| {
-                e.ok().is_some_and(|entry| {
-                    let name = entry.file_name();
-                    let name_str = name.to_string_lossy();
-
-                    !name_str.starts_with('.')
-                })
-            })
-        })
-        .unwrap_or(false)
-}
-
-#[must_use]
-pub fn get_local_sha(library_dir: &Path) -> Option<String> {
-    let version_file = library_dir.join(VERSION_FILE_NAME);
-    std::fs::read_to_string(version_file)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
-
-pub fn save_local_sha(library_dir: &Path, sha: &str) -> Result<(), SkinSyncError> {
-    let version_file = library_dir.join(VERSION_FILE_NAME);
-    atomic_write(&version_file, sha.as_bytes(), false)?;
-    Ok(())
-}
-
-pub async fn fetch_remote_sha(
-    client: &reqwest::Client,
-    api_base: &str,
-) -> Result<String, SkinSyncError> {
-    let url = format!("{api_base}/commits/main");
-    let resp = client
-        .get(&url)
-        .header(reqwest::header::USER_AGENT, APP_USER_AGENT)
-        .header(reqwest::header::ACCEPT, "application/vnd.github.v3+json")
-        .send()
-        .await?;
-
-    if !resp.status().is_success() {
-        return Err(SkinSyncError::InvalidResponse(format!(
-            "GitHub API returned HTTP {}",
-            resp.status()
-        )));
-    }
-
-    let commit: GithubCommitResponse = resp.json().await?;
-    Ok(commit.sha)
-}
-
-pub async fn download_and_extract_skins(
-    client: &reqwest::Client,
-    zip_url: &str,
-    library_dir: &Path,
-    limits: &ExtractLimits,
-) -> Result<usize, SkinSyncError> {
-    info!(url = %zip_url, "Downloading skin repository archive...");
-
-    let resp = client
-        .get(zip_url)
-        .header(reqwest::header::USER_AGENT, APP_USER_AGENT)
-        .send()
-        .await?;
-
-    if !resp.status().is_success() {
-        return Err(SkinSyncError::InvalidResponse(format!(
-            "ZIP download returned HTTP {}",
-            resp.status()
-        )));
-    }
-
-    if resp
-        .content_length()
-        .is_some_and(|len| len > limits.max_total_bytes)
-    {
-        return Err(SkinSyncError::InvalidResponse(format!(
-            "the archive is larger than {} bytes",
-            limits.max_total_bytes
-        )));
-    }
-    let bytes = resp.bytes().await?;
-    info!(
-        bytes = bytes.len(),
-        "Repository archive downloaded; beginning safe extraction"
-    );
-
-    let library_dir = library_dir.to_path_buf();
-    let limits = limits.clone();
-    tokio::task::spawn_blocking(move || extract_skins(bytes, &library_dir, &limits))
-        .await
-        .map_err(|e| SkinSyncError::Io(std::io::Error::other(e)))?
-}
-
-fn extract_skins<B: AsRef<[u8]>>(
-    bytes: B,
-    library_dir: &Path,
-    limits: &ExtractLimits,
-) -> Result<usize, SkinSyncError> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes))?;
-
-    let mut extracted_count = 0usize;
-    let mut total_bytes_extracted = 0u64;
-    let mut oversized = 0usize;
-    let mut first_oversized: Option<String> = None;
-    let mut truncated: Option<String> = None;
-
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
-        let raw_name = entry.name()?.into_owned();
-
-        let relative_skin_path = if let Some(idx) = raw_name.find("/skins/") {
-            &raw_name[idx + "/skins/".len()..]
-        } else if let Some(stripped) = raw_name.strip_prefix("skins/") {
-            stripped
-        } else {
-            continue;
-        };
-
-        if relative_skin_path.is_empty() || relative_skin_path.ends_with('/') {
-            continue;
-        }
-
-        let validated_rel = validate_archive_path(Path::new(relative_skin_path))?;
-        let target_path = library_dir.join(&validated_rel);
-
-        let entry_size = entry.size();
-        if entry_size > limits.max_single_file_bytes {
-            oversized += 1;
-            first_oversized.get_or_insert_with(|| format!("{raw_name} ({entry_size} bytes)"));
-            continue;
-        }
-
-        total_bytes_extracted += entry_size;
-        if total_bytes_extracted > limits.max_total_bytes {
-            truncated = Some(format!(
-                "the total byte limit of {} was exceeded",
-                limits.max_total_bytes
-            ));
-            break;
-        }
-
-        let mut buf = Vec::with_capacity(entry_size as usize);
-        (&mut entry).take(entry_size + 1).read_to_end(&mut buf)?;
-        if buf.len() as u64 != entry_size {
-            return Err(SkinSyncError::InvalidResponse(format!(
-                "{raw_name} unpacked to {} bytes, not the {entry_size} it declares",
-                buf.len()
-            )));
-        }
-
-        atomic_write(&target_path, &buf, false)?;
-        extracted_count += 1;
-
-        if extracted_count >= limits.max_entries {
-            truncated = Some(format!(
-                "the entry limit of {} was reached",
-                limits.max_entries
-            ));
-            break;
-        }
-    }
-
-    if let Some(first) = first_oversized {
-        warn!(
-            skipped = oversized,
-            first,
-            max = limits.max_single_file_bytes,
-            "Archive entries exceeding the single-file limit were skipped"
-        );
-    }
-    if let Some(reason) = truncated {
-        return Err(SkinSyncError::InvalidResponse(format!(
-            "extraction stopped after {extracted_count} files because {reason}; the library may be incomplete"
-        )));
-    }
-
-    info!(
-        files = extracted_count,
-        target = %library_dir.display(),
-        "Skin library extraction complete"
-    );
-
-    Ok(extracted_count)
 }
 
 pub async fn sync_skin_library(
@@ -275,55 +99,124 @@ pub async fn sync_skin_library(
     force: bool,
 ) -> Result<SkinSyncResult, SkinSyncError> {
     let client = reqwest::Client::builder().timeout(config.timeout).build()?;
-
     let has_skins = dir_has_skins(library_dir);
     let local_sha = get_local_sha(library_dir);
+    let state_path = library_dir.join(STATE_FILE_NAME);
+    let manifest_copy_path = library_dir.join(MANIFEST_COPY);
+    let mut state = load_sync_state(&state_path);
 
-    debug!(
-        library = %library_dir.display(),
-        has_skins = has_skins,
-        local_sha = ?local_sha,
-        force = force,
-        "Checking for skin library updates"
-    );
-
-    let remote_sha = match fetch_remote_sha(&client, &config.api_base).await {
-        Ok(sha) => sha,
-        Err(e) => {
-            if has_skins {
-                warn!(
-                    error = %e,
-                    "Could not check upstream skin repository; continuing with existing offline skins"
-                );
-                return Ok(SkinSyncResult::Skipped {
-                    reason: format!("offline fallback: {e}"),
-                });
-            }
-
-            return Err(e);
+    let etag_for_req = (!force).then(|| state.manifest_etag.clone()).flatten();
+    let Some(manifest) = fetch_manifest(
+        &client,
+        config,
+        etag_for_req.as_deref(),
+        &manifest_copy_path,
+    )
+    .await
+    else {
+        if has_skins {
+            return Ok(SkinSyncResult::Skipped {
+                reason: "manifest unavailable; keeping existing library".to_owned(),
+            });
         }
+        return Err(SkinSyncError::InvalidResponse(
+            "skin manifest and repository listing unavailable".to_owned(),
+        ));
     };
 
-    if !force && has_skins && local_sha.as_deref() == Some(&remote_sha) {
-        info!(
-            sha = %remote_sha,
-            "Skin library is up to date with upstream repository"
+    let sha_label = manifest
+        .commit
+        .clone()
+        .unwrap_or_else(|| "tree-main".to_owned());
+
+    if !force
+        && has_skins
+        && state.complete == Some(true)
+        && local_sha.as_deref() == Some(sha_label.as_str())
+    {
+        return Ok(SkinSyncResult::UpToDate { sha: sha_label });
+    }
+
+    let lib_for_scan = library_dir.to_path_buf();
+    let manifest_for_plan = manifest.clone();
+    let mut state_for_plan = state.clone();
+    let (todo, empty_dirs, state_after_plan) = tokio::task::spawn_blocking(move || {
+        let scan = scan_disk(&lib_for_scan);
+        let todo = plan_downloads(
+            &lib_for_scan,
+            &manifest_for_plan,
+            &mut state_for_plan,
+            &scan.files,
         );
-        return Ok(SkinSyncResult::UpToDate { sha: remote_sha });
-    }
-
-    let limits = ExtractLimits::default();
-    let extracted =
-        download_and_extract_skins(&client, &config.zip_url, library_dir, &limits).await?;
-
-    if let Err(e) = save_local_sha(library_dir, &remote_sha) {
-        warn!(error = %e, "The skin library version could not be saved; the next start downloads it again");
-    }
-
-    Ok(SkinSyncResult::Updated {
-        sha: remote_sha,
-        files_extracted: extracted,
+        (todo, scan.empty_dirs, state_for_plan)
     })
+    .await
+    .map_err(|e| SkinSyncError::Io(std::io::Error::other(e)))?;
+    state = state_after_plan;
+
+    let report = download_missing(
+        &client,
+        &config.raw_base,
+        &manifest,
+        &mut state,
+        &state_path,
+        todo,
+    )
+    .await;
+
+    if report.complete {
+        let lib_for_finish = library_dir.to_path_buf();
+        let manifest_for_finish = manifest.clone();
+        let mut state_for_finish = state.clone();
+        let (removed, finished_state) = tokio::task::spawn_blocking(move || {
+            let removed = finish_sync(
+                &lib_for_finish,
+                &manifest_for_finish,
+                &mut state_for_finish,
+                empty_dirs,
+            );
+            (removed, state_for_finish)
+        })
+        .await
+        .map_err(|e| SkinSyncError::Io(std::io::Error::other(e)))?;
+        state = finished_state;
+        save_sync_state(&state_path, &state);
+        if let Err(e) = save_local_sha(library_dir, &sha_label) {
+            warn!(error = %e, "The skin library version could not be saved");
+        }
+        info!(
+            downloaded = report.downloaded,
+            removed,
+            sha = %sha_label,
+            "Skin library sync complete"
+        );
+        Ok(SkinSyncResult::Updated {
+            sha: sha_label,
+            files_extracted: report.downloaded,
+        })
+    } else {
+        state.complete = Some(false);
+        save_sync_state(&state_path, &state);
+        if has_skins {
+            Ok(SkinSyncResult::Skipped {
+                reason: format!(
+                    "incomplete sync ({} pending, {} failed); existing library retained",
+                    report.pending.len(),
+                    report.failed
+                ),
+            })
+        } else {
+            Err(SkinSyncError::InvalidResponse(format!(
+                "skin sync incomplete ({} pending, {} failed)",
+                report.pending.len(),
+                report.failed
+            )))
+        }
+    }
+}
+
+pub fn check_extract_limits_stub() -> ExtractLimits {
+    ExtractLimits::default()
 }
 
 #[cfg(test)]

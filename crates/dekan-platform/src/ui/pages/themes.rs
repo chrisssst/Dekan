@@ -23,6 +23,6 @@ pub(super) fn follow<C: ComponentHandle + 'static>(component: &C, set: fn(&C, i3
     });
 }
 
-pub(super) fn apply(mode: i32) {
+pub(crate) fn apply(mode: i32) {
     FOLLOWERS.with_borrow_mut(|followers| followers.retain(|follow| follow(mode)));
 }

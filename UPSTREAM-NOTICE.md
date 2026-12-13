@@ -1,10 +1,8 @@
-# Dekan source notes
+# Upstream notice
 
-Dekan is distributed under the MIT License in `LICENSE`. Product names, executable names, local data paths,
-environment variables, interface assets and Windows installer metadata use Dekan branding.
-
-Dekan 2.2 integrates the base-skin model, audio and audit changes from the supplied 1.14 source archive.
-The supplied Dekan 2.1 source is the application baseline. The maintainer-supplied newer binary bridge replaces its obsolete native workspace crates.
-Dekan maintains its Turkish/English interface, Discord Rich Presence, theme preferences and installer handoff.
-
-Third-party components retain their separate terms in `THIRD-PARTY-NOTICES.md`.
+Dekan 2.4 is based on the maintainer-supplied Bullet 1.19 source archive.
+Bullet is Copyright (c) 2026 Isllan Toso and licensed under MIT. Its original
+license is reproduced in `THIRD-PARTY-NOTICES.md` and distributed with Dekan.
+Dekan branding, themes, party service, Discord presence and release configuration
+are carried forward from Dekan 2.3. Other components retain the terms listed in
+`THIRD-PARTY-NOTICES.md`.

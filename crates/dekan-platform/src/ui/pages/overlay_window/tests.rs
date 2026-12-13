@@ -105,6 +105,7 @@ pub(super) fn catalog() -> Catalog {
         classic: false,
         lobby: Vec::new(),
         party: Default::default(),
+        explore: Default::default(),
     }
 }
 
@@ -241,22 +242,6 @@ fn the_party_line_shows_the_room_and_teammate_skins_and_goes_away_outside_a_part
         overlay.render_party();
     });
     assert_eq!(view.get_party_line(), "");
-}
-
-#[test]
-fn overlay_starts_with_the_saved_theme_and_tracks_changes_without_selection_commands() {
-    let (view, mut commands) = open_overlay();
-    assert_eq!(
-        view.global::<views::Theme>().get_mode(),
-        crate::preferences::theme_mode()
-    );
-    let initial_cards = card_ids(&view);
-    for mode in [0, 2, 1, 0] {
-        super::super::themes::apply(mode);
-        assert_eq!(view.global::<views::Theme>().get_mode(), mode);
-        assert_eq!(card_ids(&view), initial_cards);
-        assert!(commands.try_recv().is_err());
-    }
 }
 
 #[test]

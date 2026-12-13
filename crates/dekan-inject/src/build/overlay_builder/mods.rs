@@ -309,3 +309,52 @@ pub(super) fn drop_entries_identical_to_game(
         .map(|(hash, entry)| (*hash, entry.clone()))
         .collect()
 }
+
+pub struct OverlayEntry {
+    pub wad_relpath: PathBuf,
+    pub path_hash: u64,
+    pub data: Vec<u8>,
+    pub kind: u8,
+    pub uncompressed_size: u64,
+    pub checksum: u64,
+}
+
+pub fn plan_entries(
+    game_dir: &Path,
+    mods_dir: &Path,
+    mods: &[String],
+    cancel: &AtomicBool,
+) -> Result<Vec<OverlayEntry>, InjectError> {
+    let (_, overlay, _) = plan(game_dir, mods_dir, mods, cancel)?;
+    let mut out = Vec::new();
+    for wad in overlay.values() {
+        for (path_hash, entry) in wad.writer.inserted() {
+            let data = wad.writer.entry_bytes(entry).map_err(|e| {
+                InjectError::Overlay(format!("overlay entry {path_hash:016x}: {e}"))
+            })?;
+            out.push(OverlayEntry {
+                wad_relpath: wad.relpath.clone(),
+                path_hash,
+                data,
+                kind: entry.kind,
+                uncompressed_size: entry.uncompressed_size,
+                checksum: entry.checksum,
+            });
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn find_by_overlap(
+    game: &BTreeMap<String, GameWad>,
+    entries: &BTreeMap<u64, WriterEntry>,
+) -> Option<String> {
+    let mut best: Option<(&String, usize)> = None;
+    for (name, wad) in game {
+        let count = entries.keys().filter(|hash| wad.contains(**hash)).count();
+        if count > best.map_or(0, |(_, c)| c) {
+            best = Some((name, count));
+        }
+    }
+    best.map(|(name, _)| name.clone())
+}

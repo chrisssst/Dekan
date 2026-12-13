@@ -59,43 +59,29 @@ pub struct OverlaySession {
     mods: ModsConfig,
 
     mod_catalog: ModCatalog,
-    global_mods_loaded: bool,
-
+    global_mod_catalog: ModCatalog,
     historic: HistoricBook,
-
     presets: PresetBook,
-
     historic_restored: Option<OverlayTarget>,
-
     restored_from_preset: bool,
-
     lobby_restored: std::collections::HashSet<ChampionId>,
-
     lobby_auto: std::collections::HashSet<ChampionId>,
-
     declined_presets: std::collections::HashSet<ChampionId>,
-
     historic_consulted: Option<ChampionId>,
-
     historic_recorded: Option<OverlayTarget>,
-
     random_rolled: Option<ChampionId>,
-
     random_declined: Option<ChampionId>,
-
     chroma_previews: std::collections::HashMap<u32, std::sync::Arc<[u8]>>,
-
     preview_fetches: Option<PreviewFetches>,
-
     urgent_preview: Option<catalog::UrgentPreview>,
-
     preview_tally: PreviewTally,
 
     pending_import: Option<PendingImport>,
-
+    pending_explore: Option<import::PendingExplore>,
+    explore: dekan_core::overlay::ExploreView,
     warm_turn: std::sync::Arc<std::sync::atomic::AtomicU64>,
-
     panel_links: Option<dekan_platform::panel::PanelLinks>,
+    global_mods_loaded: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -132,7 +118,7 @@ impl OverlaySession {
             library_root,
             mods,
             mod_catalog: ModCatalog::default(),
-            global_mods_loaded: false,
+            global_mod_catalog: ModCatalog::default(),
             historic,
             presets,
             historic_restored: None,
@@ -149,8 +135,11 @@ impl OverlaySession {
             urgent_preview: None,
             preview_tally: PreviewTally::default(),
             pending_import: None,
+            pending_explore: None,
+            explore: dekan_core::overlay::ExploreView::default(),
             warm_turn: std::sync::Arc::default(),
             panel_links: None,
+            global_mods_loaded: false,
         }
     }
 
@@ -161,19 +150,19 @@ impl OverlaySession {
     }
 
     pub async fn run(mut self, token: CancellationToken) {
-        let mut native = super::native_client::NativeClient::default();
-        let tools_dirs: Vec<PathBuf> = self
-            .mods
-            .injection_tools
-            .iter()
-            .filter_map(|p| p.parent().map(std::path::Path::to_path_buf))
-            .collect();
-        let mut in_client_active = false;
         let mut shown = false;
+        let mut in_client_active = false;
+        let mut native = super::native_client::NativeClient::default();
         let mut catalog_key = CatalogKey::default();
         let mut catalog_champion: Option<ChampionId> = None;
         let mut catalog: Option<Catalog> = None;
         let mut party_shown = None;
+        let tools_dirs: Vec<PathBuf> = self
+            .mods
+            .injection_tools
+            .iter()
+            .filter_map(|p| p.parent().map(PathBuf::from))
+            .collect();
 
         loop {
             tokio::select! {
@@ -188,8 +177,13 @@ impl OverlaySession {
                     }
                 }
                 finished = next_import(&mut self.pending_import) => {
-                    if let Some(finished) = finished {
-                        self.finish_import(finished).await;
+                    if let Some(finished) = finished { self.finish_import(finished).await; }
+                }
+                explored = import::next_explore(&mut self.pending_explore) => {
+                    self.explore.loading = false;
+                    match explored {
+                        Ok((total, items)) => { self.explore.total = total; self.explore.items = items; self.explore.error = None; }
+                        Err(err) => { self.explore.error = Some(err); }
                     }
                 }
                 fetched = next_preview(&mut self.preview_fetches) => match fetched {
@@ -238,7 +232,10 @@ impl OverlaySession {
                         self.lobby_auto.clear();
                     }
 
-                    let placement = track_once(&self.controller, wanted && !in_client_active);
+                    let in_client = dekan_platform::preferences::IN_CLIENT_UI.is_enabled();
+                    let use_in_client = in_client && phase != GamePhase::Reconnect;
+                    let hide_slint = use_in_client && in_client_active;
+                    let placement = track_once(&self.controller, wanted && !hide_slint);
                     let now_shown = placement.is_some();
                     if now_shown != shown {
                         shown = now_shown;
@@ -290,17 +287,28 @@ impl OverlaySession {
                         self.track_historic(champion_id, built, target.as_ref(), lcu_skin);
                         self.random_when_nothing_chosen(champion_id, built, finalization, lcu_skin);
                     }
-
-                    let enabled = dekan_platform::preferences::IN_CLIENT_UI.is_enabled();
-                    let use_native = enabled && phase != GamePhase::Reconnect;
-                    let snapshot = self.in_client_catalog_snapshot(wanted, use_native, phase, catalog.as_ref()).await;
-                    let selected = self.state_rx.borrow().overlay_target.as_ref()
+                    let selected_id = self
+                        .state_rx
+                        .borrow()
+                        .overlay_target
+                        .as_ref()
                         .filter(|t| Some(t.champion_id) == champion)
                         .map(OverlayTarget::package_entry_id);
-                    let (commands, active) = native.sync(super::native_client::Frame { enabled, use_native, phase, tools: &tools_dirs, catalog: snapshot.as_ref(), selected }).await;
+                    let in_client_catalog = self
+                        .in_client_catalog_snapshot(wanted, use_in_client, phase, catalog.as_ref())
+                        .await;
+                    let (in_client_cmds, active) = native.sync(super::native_client::Frame {
+                        enabled: in_client,
+                        use_native: use_in_client,
+                        phase,
+                        tools: &tools_dirs,
+                        catalog: in_client_catalog.as_ref(),
+                        selected: selected_id,
+                    })
+                    .await;
                     in_client_active = active;
-                    for command in commands {
-                        self.dispatch_command(command, catalog_champion, catalog.as_ref());
+                    for cmd in in_client_cmds {
+                        self.dispatch_command(cmd, catalog_champion, catalog.as_ref());
                     }
                 }
             }
@@ -333,7 +341,9 @@ impl OverlaySession {
         } else {
             catalog::load_catalog(self.library_root.clone(), champion_id).await
         };
-        if !classic {
+        if classic {
+            self.mod_catalog = ModCatalog::default();
+        } else {
             built.mods = self.refresh_mods(champion_id, built.alias.clone()).await;
         }
         if let Some(lobby) = lobby {
@@ -371,7 +381,6 @@ impl OverlaySession {
 }
 
 mod choice;
-mod native;
 
 use choice::handle_command;
 pub use choice::{RandomFallback, should_roll_random};

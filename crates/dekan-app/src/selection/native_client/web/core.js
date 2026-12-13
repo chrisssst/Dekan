@@ -1,5 +1,5 @@
 
-  if (window.__dekanInClient && window.__dekanInClient.version === 18) {
+  if (window.__dekanInClient && window.__dekanInClient.version === 19) {
     return true;
   }
   if (window.__dekanInClient && typeof window.__dekanInClient.cleanup === "function") {
@@ -22,7 +22,7 @@
   }
 
   const state = {
-    version: 13,
+    version: 19,
     disposed: false,
     timeouts: new Set(),
     catalog: null,
@@ -32,6 +32,10 @@
     clickLockUntil: 0,
     flyoutSkinId: null,
     popoverTab: "mods",
+    modCategory: null,
+    modQuery: "",
+    exploreQuery: "",
+    panelKey: null,
     identity: null,
     lastLobbyFetch: 0,
     lobbyMemberNames: null,

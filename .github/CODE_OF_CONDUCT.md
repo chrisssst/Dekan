@@ -1,23 +1,15 @@
 # Code of Conduct
 
-Dekan follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+Dekan follows the [Contributor Covenant v2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
 
-## In short
+## Standards
 
-- Be respectful and welcoming, whatever someone's experience, background or identity.
-- Discuss ideas, not people. Criticism is fine; insults, harassment and personal attacks are not.
-- No sharing of other people's private information, accounts or credentials.
-- Do not use this project or its community to cheat against, harass or harm other players.
-- Keep discussion of bans, anti-cheat evasion or account trading out of the project spaces.
+- Be respectful and welcoming regardless of experience or background.
+- Critique code and ideas, never people. Harassment, insults, and personal attacks are not tolerated.
+- Never share private data, accounts, or credentials.
+- Do not use Dekan or community spaces to harass players, bypass anti-cheat, or discuss account trading.
 
-## Scope
+## Scope & Reporting
 
-This applies to the GitHub repository (issues, pull requests, discussions) and to the
-[Dekan Discord](https://discord.gg/dekan).
-
-## Enforcement
-
-Report unacceptable behavior privately to the maintainer, Dekan, through [GitHub](https://github.com/chrisssst/Dekan), or
-through a [private security advisory](https://github.com/chrisssst/Dekan/security/advisories/new) if it involves a
-security issue. Reports are handled confidentially. Maintainers may remove content and warn, suspend or ban
-participants, following the enforcement guidelines of the Contributor Covenant.
+Applies across GitHub (issues, PRs, discussions) and the [Dekan Discord](https://discord.gg/dekan).
+Report violations privately via [github.com/chrisssst/Dekan](https://github.com/chrisssst/Dekan/) or a [private security advisory](https://github.com/chrisssst/Dekan/security/advisories/new). Maintainers handle reports confidentially and may warn, suspend, or ban violators.

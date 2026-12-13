@@ -4,7 +4,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(super) fn install() -> Result<String, serde_json::Error> {
-    let css = serde_json::to_string(include_str!("web/native.css"))?;
+    let css = serde_json::to_string(
+        &[
+            include_str!("web/native.css"),
+            include_str!("web/panel/panel.css"),
+        ]
+        .join("\n"),
+    )?;
     let icon = serde_json::to_string(&format!(
         "data:image/png;base64,{}",
         STANDARD.encode(include_bytes!(
@@ -15,13 +21,18 @@ pub(super) fn install() -> Result<String, serde_json::Error> {
         include_str!("web/i18n.js"),
         include_str!("web/core.js"),
         include_str!("web/mods.js"),
+        include_str!("web/panel/mods-panel.js"),
+        include_str!("web/panel/explore.js"),
         include_str!("web/identity/identity.js"),
         include_str!("web/identity/identity-render.js"),
         include_str!("web/carousel.js"),
     ]
     .join("\n");
+    let version = env!("CARGO_PKG_VERSION")
+        .strip_suffix(".0")
+        .unwrap_or(env!("CARGO_PKG_VERSION"));
     Ok(format!(
-        "(function() {{ const CSS = {css}; const DEKAN_ICON_URI = {icon}; {source}\n }})()"
+        "(function() {{ const CSS = {css}; const DEKAN_ICON_URI = {icon}; const DEKAN_VERSION = \"{version}\"; {source}\n }})()"
     ))
 }
 
@@ -40,7 +51,7 @@ pub(super) fn snapshot(catalog: Option<&Catalog>) -> Value {
                 "form": ch.form, "preview_path": ch.preview_path,
             })).collect::<Vec<_>>()
         })).collect::<Vec<_>>(),
-        "mods": mods, "party": c.party,
+        "mods": mods, "party": c.party, "explore": c.explore,
     })
 }
 
@@ -54,7 +65,7 @@ pub(super) fn sync(catalog: &Value, selected: Option<u32>, language: &str) -> St
         r#"(() => {{
         window.__dekanLanguage = "{lang}";
         const api = window.__dekanInClient;
-        if (!api || api.version !== 18) return null;
+        if (!api || api.version !== 19) return null;
         const commands = api.sync({catalog}, {});
         return {{commands, active: !!document.querySelector(
             '.skin-selection-carousel, .quick-play-skin-select-component, .skins-pane'
@@ -81,7 +92,23 @@ enum Command {
         loadout: Option<dekan_core::identity::IdentityLoadout>,
     },
     JoinLobbyParty,
-    OpenModsFolder,
+    OpenModsFolder {
+        category: Option<dekan_core::mods::ModCategory>,
+    },
+    SearchExplore {
+        query: String,
+        page: u32,
+        category: Option<String>,
+        sort: Option<String>,
+        champion_id: Option<u32>,
+    },
+    WatchModDownload {
+        url: String,
+        category: dekan_core::mods::ModCategory,
+        champion_id: Option<u32>,
+        label: String,
+    },
+    ImportCelestial,
     OpenPanel,
     TogglePreset,
     ChromaPreview {
@@ -103,7 +130,32 @@ pub(super) fn commands(value: &Value) -> Vec<OverlayCommand> {
             Command::SetMods { selection } => OverlayCommand::SetMods { selection },
             Command::SetIdentity { loadout } => OverlayCommand::SetIdentity { loadout },
             Command::JoinLobbyParty => OverlayCommand::JoinLobbyParty,
-            Command::OpenModsFolder => OverlayCommand::OpenModsFolder,
+            Command::OpenModsFolder { category } => OverlayCommand::OpenModsFolder { category },
+            Command::SearchExplore {
+                query,
+                page,
+                category,
+                sort,
+                champion_id,
+            } => OverlayCommand::SearchExplore {
+                query,
+                page,
+                category,
+                sort,
+                champion_id,
+            },
+            Command::WatchModDownload {
+                url,
+                category,
+                champion_id,
+                label,
+            } => OverlayCommand::WatchModDownload {
+                url,
+                category,
+                champion_id,
+                label,
+            },
+            Command::ImportCelestial => OverlayCommand::ImportCelestial,
             Command::OpenPanel => OverlayCommand::OpenPanel,
             Command::TogglePreset => OverlayCommand::TogglePreset,
             Command::ChromaPreview { id } => OverlayCommand::ChromaPreview { id },
