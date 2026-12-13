@@ -1,6 +1,6 @@
 # CLAUDE.md — Dekan
 
-Dekan 2.4 integrates the supplied Bullet 1.19 baseline with Dekan 2.3 branding, themes, party and Discord presence. It follows champion select through the client's
+Dekan 2.5 integrates the supplied Bullet 1.20 baseline with Dekan 2.3 branding, themes, party and Discord presence. It follows champion select through the client's
 local API (LCU), generates the chosen skin from the installed game, builds an overlay of WAD archives and has the
 game read it through the LTK injector (`ltk_patcher_host.exe` + `ltk_patcher_dll.dll`). The product in one
 sentence: the right skin loads into the game, in every mode, every time. In production; releases are in
@@ -47,13 +47,13 @@ layout"); a new module goes into its segment's folder. Crates with invariants of
 
 Each one has broken something before, or protects users or the trust model.
 
-1. Skin selection retains the 1.19 window layout and Dekan themes. Native client mode (ADR-033) uses the
+1. Skin selection retains the 1.20 window layout and Dekan themes. Native client mode (ADR-033) uses the
    supplied verified launcher and a local CDP session; the window remains available if native mode fails.
 2. The injector is armed during champion select, before the game process exists: arming late misses the game, and
    a game process older than two seconds is never hooked (a mid-load hook crashed it).
 3. Dekan never suspends the game, opens its threads or asks for `SeDebugPrivilege` (ADR-029): it never worked
    against the anti-cheat and it is what antivirus heuristics weigh most.
-4. Dekan 2.4 retains the supplied 1.19 Windows elevation manifest (ADR-034). Client shim installation/removal
+4. Dekan 2.5 retains the supplied 1.20 Windows elevation manifest (ADR-034). Client shim installation/removal
    elevate only their verified helper. Native mode never overwrites another client debugger registration.
 5. The LCU is the source of truth for champion, phase and owned skins, re-read right before injection. The
    injection target comes from a validated Dekan UI command (window or native client), never an unvalidated LCU selection.

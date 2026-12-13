@@ -22,8 +22,11 @@ struct SummaryEntry {
 
 impl ClientGameData {
     pub fn open(client_dir: &Path) -> Result<Self, ClassicError> {
-        let plugin = client_dir.join("Plugins").join(GAME_DATA_PLUGIN);
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(&plugin)?
+        Self::open_plugin(&client_dir.join("Plugins").join(GAME_DATA_PLUGIN))
+    }
+
+    fn open_plugin(plugin: &Path) -> Result<Self, ClassicError> {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(plugin)?
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| {
@@ -51,12 +54,26 @@ impl ClientGameData {
     }
 
     pub fn for_game(game_dir: &Path) -> Result<Self, ClassicError> {
-        let client_dir = game_dir
+        let root = game_dir
             .parent()
             .ok_or_else(|| ClassicError::ChampionNotFound {
                 alias: format!("{} has no client folder above it", game_dir.display()),
             })?;
-        Self::open(client_dir)
+        let mut last_error: Option<ClassicError> = None;
+        for plugin in plugin_dirs(game_dir) {
+            if !plugin.is_dir() {
+                continue;
+            }
+            match Self::open_plugin(&plugin) {
+                Ok(data) => return Ok(data),
+                Err(e) => last_error = Some(e),
+            }
+        }
+        Err(
+            last_error.unwrap_or_else(|| ClassicError::ChampionNotFound {
+                alias: format!("no {GAME_DATA_PLUGIN} plugin under {}", root.display()),
+            }),
+        )
     }
 
     #[must_use]
@@ -86,6 +103,46 @@ impl ClientGameData {
             .filter(|(id, alias)| *id > 0 && !alias.is_empty())
             .collect())
     }
+}
+
+#[must_use]
+fn plugin_dirs(game_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let Some(root) = game_dir.parent() else {
+        return dirs;
+    };
+    for base in [root.to_path_buf(), root.join("LeagueClient")] {
+        for sub in ["Plugins", "plugins"] {
+            dirs.push(base.join(sub).join(GAME_DATA_PLUGIN));
+        }
+    }
+    for client in rail_clients(root) {
+        dirs.push(
+            client
+                .join("LeagueClient")
+                .join("Plugins")
+                .join(GAME_DATA_PLUGIN),
+        );
+    }
+    dirs
+}
+
+fn rail_clients(root: &Path) -> Vec<PathBuf> {
+    let mut clients: Vec<(Option<std::time::SystemTime>, PathBuf)> = Vec::new();
+    for ancestor in root.ancestors().take(4) {
+        let Ok(entries) = std::fs::read_dir(ancestor.join("rail_apps")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let client = entry.path();
+            let stamp = std::fs::metadata(&client)
+                .and_then(|meta| meta.modified())
+                .ok();
+            clients.push((stamp, client));
+        }
+    }
+    clients.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    clients.into_iter().map(|(_, client)| client).collect()
 }
 
 #[must_use]
@@ -123,6 +180,11 @@ mod tests {
         let plugin = root.join("Plugins").join(GAME_DATA_PLUGIN);
         std::fs::create_dir_all(&plugin).expect("fixture dir");
         std::fs::create_dir_all(root.join("Game")).expect("game dir");
+        write_summary_wad(&plugin, summary);
+        root
+    }
+
+    fn write_summary_wad(plugin: &Path, summary: &str) {
         let hash = wad_path_hash(&format!("{GAME_DATA_ROOT}/v1/champion-summary.json"));
         let payload = summary.as_bytes();
         let mut wad = vec![0u8; 272 + 32];
@@ -135,7 +197,49 @@ mod tests {
         wad[288..292].copy_from_slice(&(payload.len() as u32).to_le_bytes());
         wad.extend_from_slice(payload);
         std::fs::write(plugin.join("default-assets.wad"), wad).expect("write wad");
-        root
+    }
+
+    #[test]
+    fn test_a_wegame_client_beside_the_game_folder_is_found() {
+        let root = std::env::temp_dir().join(format!("dekan_wegame_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root); // ignore-ok: fixture may not exist yet
+        std::fs::create_dir_all(root.join("LeagueOfLegends").join("Game")).expect("game dir");
+        let plugin = root
+            .join("rail_apps")
+            .join("LeagueOfLegends(26)")
+            .join("LeagueClient")
+            .join("Plugins")
+            .join(GAME_DATA_PLUGIN);
+        std::fs::create_dir_all(&plugin).expect("plugin dir");
+        write_summary_wad(&plugin, r#"[{"id":18,"alias":"Tristana"}]"#);
+        let aliases = ClientGameData::for_game(&root.join("LeagueOfLegends").join("Game"))
+            .expect("open")
+            .champion_aliases()
+            .expect("summary");
+        assert_eq!(aliases.get(&18).map(String::as_str), Some("Tristana"));
+        let _ = std::fs::remove_dir_all(&root); // ignore-ok: fixture cleanup
+    }
+
+    #[test]
+    fn test_a_wegame_client_one_level_above_the_install_is_found() {
+        let root = std::env::temp_dir().join(format!("dekan_wegame_up_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root); // ignore-ok: fixture may not exist yet
+        let install = root.join("Games").join("LeagueOfLegends");
+        std::fs::create_dir_all(install.join("Game")).expect("game dir");
+        let plugin = root
+            .join("rail_apps")
+            .join("LeagueOfLegends(26)")
+            .join("LeagueClient")
+            .join("Plugins")
+            .join(GAME_DATA_PLUGIN);
+        std::fs::create_dir_all(&plugin).expect("plugin dir");
+        write_summary_wad(&plugin, r#"[{"id":18,"alias":"Tristana"}]"#);
+        let aliases = ClientGameData::for_game(&install.join("Game"))
+            .expect("open")
+            .champion_aliases()
+            .expect("summary");
+        assert_eq!(aliases.get(&18).map(String::as_str), Some("Tristana"));
+        let _ = std::fs::remove_dir_all(&root); // ignore-ok: fixture cleanup
     }
 
     #[test]

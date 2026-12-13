@@ -72,7 +72,7 @@ pub async fn ensure_bridge_running(
     timeout: Duration,
 ) -> Result<BridgeClient, InjectError> {
     let (launcher_exe, bridge_dll) = find_launcher_tools(tools_dirs).ok_or_else(|| {
-        InjectError::Process("Dekan bridge tools are missing; reinstall Dekan 2.4".into())
+        InjectError::Process("Dekan bridge tools are missing; reinstall Dekan 2.5".into())
     })?;
     let tools_dir = launcher_exe
         .parent()

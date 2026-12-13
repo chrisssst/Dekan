@@ -34,8 +34,15 @@
 #dekan-nav-popover .dekan-mod-row { box-sizing: border-box; width: calc(100% - 12px); margin: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; text-align: left; }
 #dekan-nav-popover .dekan-mod-name { overflow: hidden; text-overflow: ellipsis; }
 #dekan-nav-popover .dekan-explore-search { display: flex; gap: 8px; align-items: center; }
+#dekan-nav-popover .dekan-explore-search input { flex: 1 1 0; width: 0; }
+#dekan-nav-popover .dekan-explore-search button { flex-shrink: 0; }
 #dekan-nav-popover .dekan-explore-search button { width: auto; padding: 5px 10px; font-size: 10px; }
 #dekan-nav-popover .dekan-explore-results { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #dekan-nav-popover .dekan-explore-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid #263448; padding: 10px; min-width: 0; }
 #dekan-nav-popover .dekan-explore-card strong { overflow-wrap: anywhere; font-size: 12px; }
+#dekan-nav-popover .dekan-explore-thumbnail { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #101b29; border-radius: 3px; }
+#dekan-nav-popover .dekan-thumbnail-fallback { object-fit: contain; padding: 16px; box-sizing: border-box; }
+#dekan-nav-popover .dekan-explore-card .dekan-pop-btn { margin-top: auto; }
+#dekan-nav-popover .dekan-pop-btn { box-sizing: border-box; max-width: 100%; }
+#dekan-nav-popover .dekan-pop-body { overflow-x: hidden; }
 @media (max-width: 620px) { #dekan-nav-popover .dekan-pop-head { gap: 5px; padding: 0 6px; } #dekan-nav-popover .dekan-pop-brand { min-width: 120px; } #dekan-nav-popover .dekan-pop-tabs { gap: 7px; } #dekan-nav-popover .dekan-library-sidebar { width: 135px; } }

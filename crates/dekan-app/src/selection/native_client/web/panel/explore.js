@@ -24,6 +24,12 @@ function renderExplorePanel(body, anchor) {
   const results = panelNode("div", "dekan-explore-results", null, body);
   for (const item of view.items || []) {
     const card = panelNode("article", "dekan-explore-card", null, results);
+    const image = panelNode("img", "dekan-explore-thumbnail", null, card);
+    image.alt = item.name;
+    image.loading = "lazy";
+    image.src = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : DEKAN_ICON_URI;
+    image.onerror = () => { image.onerror = null; image.src = DEKAN_ICON_URI; image.classList.add("dekan-thumbnail-fallback"); };
+    if (image.src === DEKAN_ICON_URI) image.classList.add("dekan-thumbnail-fallback");
     panelNode("strong", "", item.name, card);
     panelNode("small", "", item.author, card);
     panelButton(card, "Get mod", () => {

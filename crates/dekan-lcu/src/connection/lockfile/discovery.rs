@@ -33,11 +33,9 @@ fn is_client_exe_name(name: &str) -> bool {
 }
 
 fn is_ux_exe_name(name: &str) -> bool {
-    let ux = dekan_platform::game_version::CLIENT_EXES
-        .get(1)
-        .copied()
-        .unwrap_or("LeagueClientUx.exe");
-    name.eq_ignore_ascii_case(ux)
+    dekan_platform::game_version::CLIENT_EXES
+        .iter()
+        .any(|exe| name.eq_ignore_ascii_case(exe) && exe.to_ascii_lowercase().contains("ux"))
 }
 
 pub(crate) fn is_lockfile_candidate(path: &Path, snapshot: Option<&[ProcessEntry]>) -> bool {
@@ -62,8 +60,12 @@ pub(crate) fn is_lockfile_candidate(path: &Path, snapshot: Option<&[ProcessEntry
     false
 }
 
-fn candidate_lockfiles_in_dir(dir: &Path) -> [PathBuf; 2] {
-    [dir.join("lockfile"), dir.join("Contents/LoL/lockfile")]
+fn candidate_lockfiles_in_dir(dir: &Path) -> [PathBuf; 3] {
+    [
+        dir.join("lockfile"),
+        dir.join("LeagueClient").join("lockfile"),
+        dir.join("Contents/LoL/lockfile"),
+    ]
 }
 
 fn find_in_dir(dir: &Path, snapshot: Option<&[ProcessEntry]>, source: &str) -> Option<PathBuf> {

@@ -1,9 +1,9 @@
 <p align="center"><img src="assets/dekan.png" width="96" alt="Dekan"></p>
 
-# Dekan 2.4
+# Dekan 2.5
 
 Dekan is a Windows x64 League of Legends skin selector and custom mod manager.
-Version 2.4 integrates the maintainer-supplied Bullet 1.19 source while keeping
+Version 2.4 integrates the maintainer-supplied Bullet 1.20 source while keeping
 Dekan branding, Turkish and English, the three Dekan themes, Dekan party service
 and the existing Discord Rich Presence integration.
 
@@ -31,7 +31,7 @@ cargo xtask package
 cargo xtask installer --prebuilt
 ```
 
-The installer is produced at `dist/installer/Dekan-Setup-2.4-x64.exe`.
+The installer is produced at `dist/installer/Dekan-Setup-2.5-x64.exe`.
 Set `ISCC` to the compiler path when Inno Setup is installed elsewhere.
 The native bridge is supplied under `vendor/native` and verified by SHA-256
 during packaging. No private repository is needed for that bundle.

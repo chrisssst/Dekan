@@ -1,6 +1,6 @@
 # Upstream notice
 
-Dekan 2.4 is based on the maintainer-supplied Bullet 1.19 source archive.
+Dekan 2.5 is based on the maintainer-supplied Bullet 1.20 source archive.
 Bullet is Copyright (c) 2026 Isllan Toso and licensed under MIT. Its original
 license is reproduced in `THIRD-PARTY-NOTICES.md` and distributed with Dekan.
 Dekan branding, themes, party service, Discord presence and release configuration
